@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-512.png">
 <title>ОЭС Диспетчер</title>
 <style>
 :root {
@@ -65,9 +65,10 @@ input:focus, textarea:focus, select:focus, button:focus-visible {
 }
 .authBrand { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .authLogo {
-  width: 38px; height: 38px; border-radius: 10px; background: var(--hdr); color: #fff;
-  display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px;
+  width: 44px; height: 44px; border-radius: 10px; overflow: hidden;
+  border: 1px solid var(--line); flex-shrink: 0; background: #fff;
 }
+.authLogo img, .brandBadge img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .segTabs {
   display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
   background: var(--bg); padding: 4px; border-radius: 10px;
@@ -91,9 +92,8 @@ header.topbar {
 }
 .brandWrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brandBadge {
-  width: 32px; height: 32px; border-radius: 8px; background: rgba(255,255,255,0.16);
-  border: 1.5px solid var(--gold); display: flex; align-items: center; justify-content: center;
-  font-weight: 800; font-size: 15px; flex-shrink: 0;
+  width: 34px; height: 34px; border-radius: 8px; overflow: hidden; background: #fff;
+  border: 1.5px solid var(--gold); flex-shrink: 0;
 }
 .brandText { min-width: 0; }
 .brandTitle { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -251,7 +251,7 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
 <div id="appShell" hidden>
   <header class="topbar">
     <div class="brandWrap">
-      <div class="brandBadge">&#10003;</div>
+      <div class="brandBadge"><img src="icon-192.png" alt="ОЭС"></div>
       <div class="brandText">
         <div class="brandTitle" id="hdrBrand">ОЭС · Диспетчер</div>
         <div class="brandSub" id="hdrUser"></div>
@@ -273,7 +273,7 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
 
 <script>
 (function () {
-  var APP_VERSION = '2.0.0';
+  var APP_VERSION = '2.0.2';
   var STORE_KEY = 'oes_disp_v2_cfg';
 
   // ====================== Локализация интерфейса (RU / EN / BN) ======================
@@ -723,7 +723,7 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
 
     box.appendChild(el('div', { 'class': 'authBrand' }, [
       el('div', { style: 'display:flex;align-items:center;gap:10px' }, [
-        el('div', { 'class': 'authLogo', text: 'ОЭС' }),
+        el('div', { 'class': 'authLogo' }, [el('img', { src: 'icon-192.png', alt: 'ОЭС' })]),
         el('div', null, [
           el('div', { style: 'font-weight:800;font-size:18px', text: 'ОЭС Диспетчер' }),
           el('div', { 'class': 'sub', text: 'Филиал в НРБ · версия ' + APP_VERSION })
