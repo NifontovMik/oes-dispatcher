@@ -273,7 +273,7 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
 
 <script>
 (function () {
-  var APP_VERSION = '2.0.2';
+  var APP_VERSION = '2.1.0';
   var STORE_KEY = 'oes_disp_v2_cfg';
 
   // ====================== Локализация интерфейса (RU / EN / BN) ======================
@@ -514,8 +514,13 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
     banner: null,
     state: null,
     taskDetails: {},
-    planMode: 'form', // 'form' | 'ai'
+    planMode: 'voice', // 'voice' | 'form' | 'ai'
     planForm: { to: '', tag: '', title: '', result: '', where: '', who: '', date: '', time: '17:00', sendTg: true },
+    voiceTranscript: '',
+    voiceCmdText: '',
+    voiceDraft: null,
+    recActive: false,
+    recSeconds: 0,
     aiRawText: '',
     aiDrafts: null,
     lastTgDeliveries: null,
@@ -1245,6 +1250,259 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
     return out;
   }
 
+  // ====================== Голосовой задачник → в Telegram (микрофон + превью + команда отправки) ======================
+  var activeRecorder = null;
+  var activeStream = null;
+  var activeRecTimer = null;
+
+  function pickRecorderMime() {
+    if (typeof MediaRecorder === 'undefined' || !MediaRecorder.isTypeSupported) return '';
+    var tries = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+    for (var i = 0; i < tries.length; i++) {
+      if (MediaRecorder.isTypeSupported(tries[i])) return tries[i];
+    }
+    return '';
+  }
+
+  function stopMicTracks() {
+    if (activeRecTimer) { clearInterval(activeRecTimer); activeRecTimer = null; }
+    if (activeStream) {
+      try { activeStream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+      activeStream = null;
+    }
+    activeRecorder = null;
+    S.recActive = false;
+  }
+
+  async function toggleVoiceRecording() {
+    if (S.recActive && activeRecorder) {
+      try { activeRecorder.stop(); } catch (e) { stopMicTracks(); render(); }
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      showBanner('В этом окне прямой доступ к микрофону недоступен — нажмите микрофон диктовки на клавиатуре в поле ниже или запишите голосовое прямо в Telegram-бота.', 'info');
+      render();
+      return;
+    }
+    try {
+      var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      activeStream = stream;
+      var mime = pickRecorderMime();
+      var chunks = [];
+      var rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      activeRecorder = rec;
+      S.recActive = true;
+      S.recSeconds = 0;
+      activeRecTimer = setInterval(function () {
+        S.recSeconds++;
+        var btn = document.getElementById('btnVoiceMic');
+        if (btn && S.recActive) {
+          var mm = String(Math.floor(S.recSeconds / 60));
+          var ss = S.recSeconds % 60;
+          btn.textContent = '⏹ Остановить и распознать (' + (mm.length < 2 ? '0' + mm : mm) + ':' + (ss < 10 ? '0' + ss : ss) + ')';
+        }
+      }, 1000);
+      rec.ondataavailable = function (ev) {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      rec.onstop = function () {
+        var usedMime = rec.mimeType || mime || 'audio/webm';
+        stopMicTracks();
+        render();
+        var blob = new Blob(chunks, { type: usedMime });
+        if (!blob.size) {
+          showBanner('Запись получилась пустой. Попробуйте ещё раз.', 'warn');
+          render();
+          return;
+        }
+        var reader = new FileReader();
+        reader.onloadend = function () {
+          executeVoiceCmd({ audioBase64: String(reader.result || ''), mimeType: usedMime });
+        };
+        reader.readAsDataURL(blob);
+      };
+      rec.start();
+      S.banner = null;
+      render();
+    } catch (err) {
+      stopMicTracks();
+      showBanner('Браузер не получил доступ к микрофону. Разрешите микрофон для сайта либо воспользуйтесь диктовкой клавиатуры / Telegram-ботом.', 'warn');
+      render();
+    }
+  }
+
+  async function executeVoiceCmd(opts) {
+    S.lastTgDeliveries = null;
+    var defaultOther = '';
+    if (S.state && S.state.people) {
+      var oth = S.state.people.find(function (p) { return p.id !== S.state.me.id && p.canAssign; });
+      if (oth) defaultOther = oth.id;
+    }
+    var r = await apiCall('voiceCommand', {
+      audioBase64: (opts && opts.audioBase64) || '',
+      mimeType: (opts && opts.mimeType) || '',
+      text: (opts && opts.text) || '',
+      draft: S.voiceDraft,
+      defaultTo: S.planForm.to && S.planForm.to !== S.state.me.id ? S.planForm.to : (defaultOther || S.planForm.to)
+    });
+    if (!r || !r.ok) {
+      showBanner((r && r.error) || 'Не удалось обработать голосовое поручение.', 'bad');
+      render();
+      return;
+    }
+    if (r.action === 'cancelled') {
+      S.voiceDraft = null;
+      S.voiceTranscript = '';
+      S.voiceCmdText = '';
+      showBanner('Черновик поручения отменён.', 'info');
+      render();
+      return;
+    }
+    if (r.action === 'sent') {
+      S.voiceDraft = null;
+      S.voiceTranscript = '';
+      S.voiceCmdText = '';
+      S.lastTgDeliveries = r.tg || [];
+      var d0 = (r.tg && r.tg[0]) || null;
+      showBanner(
+        d0 && d0.botSent
+          ? ('🚀 Задача ' + r.created.join(', ') + ' поставлена и мгновенно отправлена Telegram-ботом сотруднику: ' + d0.toName + '!')
+          : ('✅ Задача ' + r.created.join(', ') + ' поставлена (' + (d0 ? d0.toName : '') + ').'),
+        'ok'
+      );
+      render();
+      return;
+    }
+    if (r.action === 'draft' && r.draft) {
+      S.voiceTranscript = r.transcript || '';
+      S.voiceDraft = r.draft;
+      S.voiceCmdText = '';
+      showBanner(
+        r.draft.passed
+          ? 'Поручение распознано! Проверьте карточку и напишите «отправить в Telegram» (или нажмите кнопку отправки).'
+          : 'Черновик требует уточнения результата — договорите или поправьте поле ниже.',
+        r.draft.passed ? 'ok' : 'warn'
+      );
+      render();
+    }
+  }
+
+  function renderVoiceDispatcher(st, assignable) {
+    var blocks = [];
+    var d = S.voiceDraft;
+
+    var cmdInput = el('input', {
+      type: 'text',
+      value: S.voiceCmdText,
+      placeholder: d
+        ? 'Напишите «отправить в Telegram» (или правку: «срок поменяй на 18:00»)...'
+        : 'Или напишите / надиктуйте клавиатурой: «Поставь задачу помощнице до 16:30 проверить письма в АСЭ...»',
+      oninput: function () { S.voiceCmdText = cmdInput.value; },
+      onkeydown: function (ev) {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          if (cmdInput.value.trim()) executeVoiceCmd({ text: cmdInput.value.trim() });
+        }
+      }
+    });
+
+    blocks.push(el('div', { 'class': 'card' }, [
+      el('div', { style: 'font-weight:700;font-size:16px', text: '🎙 Голосовое поручение → в Telegram сотруднику' }),
+      el('div', { 'class': 'sub', text: '1) Надиктуйте задачу своими словами — ИИ сам выберет сотрудника и соберёт карточку по стандарту ОЭС. 2) Напишите или скажите «отправить в Telegram» — и бот мгновенно пришлёт задачу исполнителю. (Так же можно диктовать голосовые прямо внутрь вашего Telegram-бота!)' }),
+      el('button', {
+        id: 'btnVoiceMic',
+        type: 'button',
+        'class': 'btn full ' + (S.recActive ? 'danger' : 'tg'),
+        style: 'min-height:48px;font-size:16px',
+        text: S.recActive
+          ? ('⏹ Остановить и распознать (00:' + (S.recSeconds < 10 ? '0' + S.recSeconds : S.recSeconds) + ')')
+          : (d ? '🎙 Договорить правку или сказать «Отправить в Telegram»' : '🎙 Нажать и надиктовать поручение голосом'),
+        onclick: toggleVoiceRecording
+      }),
+      el('div', { style: 'display:flex;gap:8px' }, [
+        cmdInput,
+        el('button', {
+          type: 'button', 'class': 'btn primary', style: 'flex-shrink:0',
+          text: 'Выполнить',
+          onclick: function () {
+            if (cmdInput.value.trim()) executeVoiceCmd({ text: cmdInput.value.trim() });
+          }
+        })
+      ])
+    ]));
+
+    if (S.voiceTranscript) {
+      blocks.push(el('div', { 'class': 'banner info', text: '🎙 Распознано: «' + S.voiceTranscript + '»' }));
+    }
+
+    if (d) {
+      var selTarget = el('select', {
+        onchange: function () {
+          var found = assignable.find(function (x) { return x.id === selTarget.value; });
+          d.to = selTarget.value;
+          if (found) {
+            d.toName = found.fio;
+            d.toHasTg = found.hasTg;
+          }
+          render();
+        }
+      }, assignable.map(function (p) {
+        var opt = el('option', {
+          value: p.id,
+          text: p.fio + (p.post ? ' (' + p.post + ')' : '') + (p.hasTg ? ' · ✈️ TG подключён' : ' · ⚠️ TG ещё не привязан')
+        });
+        if (p.id === d.to) opt.selected = true;
+        return opt;
+      }));
+
+      var eTag = el('input', { type: 'text', value: d.tag || '', placeholder: 'КС / СЗ / ИСХ / Шифр РД', oninput: function () { d.tag = eTag.value; } });
+      var eTitle = el('input', { type: 'text', value: d.title || '', oninput: function () { d.title = eTitle.value; if (d.title && d.result) d.passed = true; } });
+      var eRes = el('textarea', { rows: 2, oninput: function () { d.result = eRes.value; if (d.title && d.result) d.passed = true; } });
+      eRes.value = d.result || '';
+      var eWhere = el('input', { type: 'text', value: d.where || '', oninput: function () { d.where = eWhere.value; } });
+      var eWho = el('input', { type: 'text', value: d.who || '', oninput: function () { d.who = eWho.value; } });
+      var eDate = el('input', { type: 'date', value: d.date || st.now.date, min: st.now.date, onchange: function () { d.date = eDate.value; } });
+      var eTime = el('input', { type: 'time', value: d.time || '17:30', onchange: function () { d.time = eTime.value; } });
+
+      blocks.push(el('div', { 'class': 'card ' + (d.passed ? 'lead' : 'alarm') }, [
+        el('div', { 'class': 'rowBetween' }, [
+          el('span', { 'class': 'chip ' + (d.passed ? 'ok' : 'warn'), text: d.passed ? '✅ Черновик готов к отправке в Telegram' : '⚠️ Уточните ожидаемый результат' }),
+          el('span', { 'class': 'chip ' + (d.toHasTg ? 'blue' : 'grey'), text: d.toHasTg ? '✈️ Автодоставка ботом активна' : 'Сотрудник ещё не нажал Start в боте' })
+        ]),
+        !d.passed && d.issue ? el('div', { style: 'color:var(--red);font-weight:600;font-size:13px', text: d.issue }) : null,
+        el('label', { 'class': 'fld' }, ['Кому отправить поручение в Telegram', selTarget]),
+        el('div', { 'class': 'grid2' }, [
+          el('label', { 'class': 'fld' }, ['Тег (необязательно)', eTag]),
+          el('label', { 'class': 'fld' }, ['Получатель результата', eWho])
+        ]),
+        el('label', { 'class': 'fld' }, ['Название задачи', eTitle]),
+        el('label', { 'class': 'fld' }, ['Предъявляемый результат', eRes]),
+        el('label', { 'class': 'fld' }, ['Место размещения результата', eWhere]),
+        el('div', { 'class': 'grid2' }, [
+          el('label', { 'class': 'fld' }, ['Дата срока', eDate]),
+          el('label', { 'class': 'fld' }, ['Час срока', eTime])
+        ]),
+        el('div', { 'class': 'grid2' }, [
+          el('button', {
+            type: 'button', 'class': 'btn ok full',
+            text: '🚀 Отправить в Telegram',
+            onclick: function () {
+              d.passed = !!(d.title && d.result);
+              executeVoiceCmd({ text: 'отправить в Telegram' });
+            }
+          }),
+          el('button', {
+            type: 'button', 'class': 'btn full',
+            text: 'Отменить черновик',
+            onclick: function () { executeVoiceCmd({ text: 'отмена' }); }
+          })
+        ])
+      ]));
+    }
+
+    return blocks;
+  }
+
   // ====================== Экран «+ План / Поручить» + Задачник Telegram ======================
   function viewPlan() {
     var st = S.state;
@@ -1296,15 +1554,21 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
     });
 
     out.push(el('div', { 'class': 'card' }, [
-      assignable.length > 1 ? el('label', { 'class': 'fld' }, ['Исполнитель задачи', selTo]) : null,
-      el('label', { style: 'display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer' }, [
-        chkTg, '✈️ Сформировать карточку для Telegram (и автоматически отправить через бота, если он привязан)'
+      el('div', { 'class': 'segTabs', style: 'grid-template-columns:repeat(3,1fr)' }, [
+        el('button', { type: 'button', 'class': S.planMode === 'voice' ? 'on' : '', text: '🎙 Голосом в TG', onclick: function () { S.planMode = 'voice'; render(); } }),
+        el('button', { type: 'button', 'class': S.planMode === 'form' ? 'on' : '', text: '📌 По образцу', onclick: function () { S.planMode = 'form'; render(); } }),
+        el('button', { type: 'button', 'class': S.planMode === 'ai' ? 'on' : '', text: '✨ План списком', onclick: function () { S.planMode = 'ai'; render(); } })
       ]),
-      el('div', { 'class': 'segTabs', style: 'grid-template-columns:1fr 1fr' }, [
-        el('button', { type: 'button', 'class': S.planMode === 'form' ? 'on' : '', text: 'По образцу / Форма стандарта', onclick: function () { S.planMode = 'form'; render(); } }),
-        el('button', { type: 'button', 'class': S.planMode === 'ai' ? 'on' : '', text: '✨ Свободным текстом через ИИ', onclick: function () { S.planMode = 'ai'; render(); } })
-      ])
+      S.planMode !== 'voice' && assignable.length > 1 ? el('label', { 'class': 'fld' }, ['Исполнитель задачи', selTo]) : null,
+      S.planMode !== 'voice' ? el('label', { style: 'display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer' }, [
+        chkTg, '✈️ Сформировать карточку для Telegram (и автоматически отправить через бота, если он привязан)'
+      ]) : null
     ]));
+
+    if (S.planMode === 'voice') {
+      out = out.concat(renderVoiceDispatcher(st, assignable));
+      return out;
+    }
 
     if (S.planMode === 'form') {
       // Быстрая полоса подстановки образца
@@ -1965,19 +2229,22 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
 
     if (S.lastInviteIssued) {
       var inv = S.lastInviteIssued;
+      var shareText = inv.readyMessage || ('ОЭС Диспетчер — доступ в систему (' + inv.fio + ', логин: ' + inv.login + '):\n' + inv.inviteLink);
+      var msgArea = el('textarea', { rows: 6, readonly: true });
+      msgArea.value = shareText;
       out.push(el('div', { 'class': 'card lead' }, [
-        el('div', { style: 'font-weight:700;color:var(--ok)', text: 'Приглашение для входа: ' + inv.fio + ' (логин: ' + inv.login + ')' }),
-        el('div', { 'class': 'sub', text: 'Код приглашения: ' + inv.inviteCode }),
-        el('input', { type: 'text', readonly: true, value: inv.inviteLink }),
+        el('div', { style: 'font-weight:700;color:var(--ok)', text: '✅ Готовое сообщение для отправки сотруднику: ' + inv.fio }),
+        el('div', { 'class': 'sub', text: inv.botLink ? 'Содержит обе ссылки: 1) привязка Telegram-бота одним нажатием Start и 2) вход в приложение.' : 'Перешлите сообщение сотруднику в Telegram (если подключите TG_BOT_TOKEN, сюда автоматически добавится и ссылка на бота).' }),
+        msgArea,
         el('div', { 'class': 'grid2' }, [
           el('a', {
             'class': 'btn tg small', target: '_blank', rel: 'noopener',
-            href: 'https://t.me/share/url?url=' + encodeURIComponent(inv.inviteLink) + '&text=' + encodeURIComponent('ОЭС Диспетчер — ссылка для первого входа и установки пароля (' + inv.fio + ', логин: ' + inv.login + ')'),
-            text: '✈️ Отправить ссылку в Telegram'
+            href: 'https://t.me/share/url?url=' + encodeURIComponent(inv.botLink || inv.inviteLink) + '&text=' + encodeURIComponent(shareText),
+            text: '✈️ Переслать в Telegram'
           }),
           el('button', {
-            type: 'button', 'class': 'btn small', text: 'Скопировать ссылку',
-            onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(inv.inviteLink); showBanner('Ссылка скопирована.', 'ok'); render(); }
+            type: 'button', 'class': 'btn small', text: '📋 Скопировать сообщение',
+            onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(shareText); showBanner('Сообщение скопировано — вставьте его помощнице в Telegram.', 'ok'); render(); }
           })
         ])
       ]));
@@ -2010,19 +2277,32 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
     }
 
     (st.staff || []).forEach(function (p) {
-      out.push(el('button', {
-        type: 'button', 'class': 'taskItem',
-        onclick: function () { navTo('#/person/' + p.id); }
-      }, [
-        el('div', { 'class': 'rowBetween' }, [
+      out.push(el('div', { 'class': 'card' }, [
+        el('div', { 'class': 'rowBetween', style: 'cursor:pointer', onclick: function () { navTo('#/person/' + p.id); } }, [
           el('span', { style: 'font-weight:700', text: p.fio + (p.id === st.me.id ? ' (вы)' : '') }),
           el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, [
             p.isTest ? el('span', { 'class': 'chip warn', text: 'ТЕСТ (есть сброс дня)' }) : null,
-            p.hasTg ? el('span', { 'class': 'chip blue', text: '✈️ TG' }) : null,
+            p.hasTg ? el('span', { 'class': 'chip blue', text: '✈️ TG подключён' }) : el('span', { 'class': 'chip grey', text: 'TG не привязан' }),
             el('span', { 'class': 'chip ' + (p.active ? 'ok' : 'grey'), text: p.active ? ('Логин: ' + (p.login || '—')) : 'Отключён' })
           ])
         ]),
-        el('div', { 'class': 'sub', text: (p.post || '—') + (p.dept ? ' · ' + p.dept : '') + (p.bossName ? ' · рук.: ' + p.bossName : '') + ' · язык: ' + (p.lang || 'ru').toUpperCase() })
+        el('div', { 'class': 'rowBetween' }, [
+          el('div', { 'class': 'sub', text: (p.post || '—') + (p.dept ? ' · ' + p.dept : '') + (p.bossName ? ' · рук.: ' + p.bossName : '') + ' · язык: ' + (p.lang || 'ru').toUpperCase() }),
+          el('div', { style: 'display:flex;gap:6px' }, [
+            p.id !== st.me.id ? el('button', {
+              type: 'button', 'class': 'btn tg small', text: '📨 Скинуть доступ в TG',
+              onclick: async function () {
+                var r = await apiCall('issueInvite', { id: p.id });
+                if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+                S.lastInviteIssued = r;
+                showBanner('Готово сообщение с доступом для: ' + r.fio, 'ok');
+                render();
+                window.scrollTo(0, 0);
+              }
+            }) : null,
+            el('button', { type: 'button', 'class': 'btn small', text: '✎ Профиль', onclick: function () { navTo('#/person/' + p.id); } })
+          ])
+        ])
       ]));
     });
 
@@ -2102,7 +2382,7 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
             });
             if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка сохранения.', 'bad'); render(); return; }
             if (r.created && r.inviteLink) {
-              S.lastInviteIssued = { fio: r.fio, login: r.login, inviteCode: r.inviteCode, inviteLink: r.inviteLink };
+              S.lastInviteIssued = r;
             }
             showBanner('Данные сотрудника сохранены.', 'ok');
             navTo('#/people', true);
@@ -2120,7 +2400,7 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
             onclick: async function () {
               var r = await apiCall('issueInvite', { id: p.id });
               if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
-              S.lastInviteIssued = { fio: r.fio, login: r.login, inviteCode: r.inviteCode, inviteLink: r.inviteLink };
+              S.lastInviteIssued = r;
               showBanner('Создана одноразовая ссылка приглашения.', 'ok');
               navTo('#/people', true);
             }
