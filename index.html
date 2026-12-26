@@ -132,7 +132,7 @@ nav#bottomNav button {
 }
 nav#bottomNav button.on { color: var(--primary); font-weight: 700; border-top-color: var(--primary); }
 
-@media (min-width: 960px) {
+@media (min-width: 780px) {
   nav#bottomNav { display: none; }
   aside#sideNav {
     display: flex; flex-direction: column; gap: 6px;
@@ -258,6 +258,7 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
       </div>
     </div>
     <div class="topActions">
+      <button type="button" class="topBtn" id="btnPeopleTop" hidden title="Сотрудники и приглашения">👥 Люди</button>
       <button type="button" class="topBtn" id="btnLang" title="Язык / Language"></button>
       <button type="button" class="topBtn" id="btnRefresh" title="Обновить">&#x21bb;</button>
       <button type="button" class="topBtn" id="btnSettings" title="Настройки">&#9881;</button>
@@ -273,7 +274,7 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
 
 <script>
 (function () {
-  var APP_VERSION = '2.1.0';
+  var APP_VERSION = '2.1.1';
   var STORE_KEY = 'oes_disp_v2_cfg';
 
   // ====================== Локализация интерфейса (RU / EN / BN) ======================
@@ -967,6 +968,11 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
     $('hdrBrand').textContent = d.brand;
     $('hdrUser').textContent = st.me.fio + (st.me.isTest ? ' · ТЕСТ' : (' · ' + (st.me.post || '')));
     $('btnLang').textContent = '🌐 ' + (S.lang === 'bn' ? 'বাংলা' : S.lang.toUpperCase());
+    if ($('btnPeopleTop')) {
+      $('btnPeopleTop').hidden = st.me.role !== 'админ';
+      $('btnPeopleTop').textContent = '👥 ' + d.tabPeople + (st.requests && st.requests.length ? ' (' + st.requests.length + ')' : '');
+      $('btnPeopleTop').onclick = function () { navTo('#/people'); };
+    }
 
     var navItems = [
       { id: 'today', label: d.tabToday },
@@ -998,7 +1004,15 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
 
     var bot = $('bottomNav');
     bot.innerHTML = '';
-    var mobileTabs = navItems.slice(0, 5);
+    var mobileTabs = st.me.role === 'админ'
+      ? [
+          { id: 'today', label: d.tabToday },
+          { id: 'chains', label: 'Пульт' },
+          { id: 'plan', label: '+ Поручить' },
+          { id: 'people', label: d.tabPeople + (st.requests && st.requests.length ? ' (' + st.requests.length + ')' : '') },
+          { id: 'ai', label: d.tabAi }
+        ]
+      : navItems.slice(0, 5);
     mobileTabs.forEach(function (item) {
       bot.appendChild(el('button', {
         type: 'button', 'class': activeNav === item.id ? 'on' : '', text: item.label,
