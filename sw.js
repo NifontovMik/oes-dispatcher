@@ -1,4 +1,4 @@
-const VERSION = '2.1.1';
+const VERSION = '2.1.2';
 const CACHE = 'oes-dispatcher-' + VERSION;
 const ASSETS = [
   './',
@@ -30,10 +30,22 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.endsWith('/base.json')) {
-    e.respondWith(fetch(req, { cache: 'no-store' }).catch(() => caches.match(req)));
+
+  // Network-First для HTML и base.json — чтобы новые версии с GitHub подхватывались на телефоне СРАЗУ без ручного сброса
+  if (req.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html') || url.pathname.endsWith('/base.json')) {
+    e.respondWith(
+      fetch(req, { cache: 'no-store' }).then(res => {
+        if (res && res.status === 200 && !url.pathname.endsWith('/base.json')) {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(req, copy));
+        }
+        return res;
+      }).catch(() => caches.match(req))
+    );
     return;
   }
+
+  // Для иконок и манифеста — быстрый кэш с фоновым обновлением
   e.respondWith(
     caches.match(req).then(hit => {
       const net = fetch(req).then(res => {

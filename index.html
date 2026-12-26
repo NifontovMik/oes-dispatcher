@@ -244,6 +244,14 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
 </head>
 <body>
 
+<div id="bootSplash" style="min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:var(--bg)">
+  <div style="width:68px;height:68px;border-radius:16px;overflow:hidden;border:2px solid var(--gold);background:#fff;box-shadow:0 6px 20px rgba(17,56,107,0.12)">
+    <img src="icon-192.png" alt="ОЭС" style="width:100%;height:100%;object-fit:cover;display:block">
+  </div>
+  <div style="font-weight:800;font-size:17px;color:var(--hdr)">ОЭС Диспетчер</div>
+  <div class="sub">Синхронизация смены…</div>
+</div>
+
 <div id="authWrap" hidden>
   <div class="authCard" id="authCard"></div>
 </div>
@@ -274,8 +282,9 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
 
 <script>
 (function () {
-  var APP_VERSION = '2.1.1';
+  var APP_VERSION = '2.1.2';
   var STORE_KEY = 'oes_disp_v2_cfg';
+  var STATE_CACHE_KEY = 'oes_disp_v2_state_snap';
 
   // ====================== Локализация интерфейса (RU / EN / BN) ======================
   var DICT = {
@@ -634,11 +643,13 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
         if (res && !res.ok && (res.code === 'key' || res.code === 'off')) {
           S.token = '';
           saveCfg({ token: '' });
+          try { localStorage.removeItem(STATE_CACHE_KEY); } catch (e) {}
           S.state = null;
           render();
         }
         if (res && res.ok && res.state) {
           S.state = res.state;
+          try { localStorage.setItem(STATE_CACHE_KEY, JSON.stringify(res.state)); } catch (e) {}
           if (res.state.me && res.state.me.lang && !cfg.langManual) {
             S.lang = res.state.me.lang;
           }
@@ -720,6 +731,7 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
 
   // ====================== Экран входа ======================
   function renderAuth() {
+    if ($('bootSplash')) $('bootSplash').hidden = true;
     $('appShell').hidden = true;
     $('authWrap').hidden = false;
     var box = $('authCard');
@@ -960,6 +972,7 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
       return;
     }
 
+    if ($('bootSplash')) $('bootSplash').hidden = true;
     $('authWrap').hidden = true;
     $('appShell').hidden = false;
 
@@ -2578,17 +2591,24 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
           el('button', {
             type: 'button', 'class': 'btn', text: 'Проверить обновление программы',
             onclick: async function () {
-              if (navigator.serviceWorker) {
-                var reg = await navigator.serviceWorker.getRegistration();
-                if (reg) await reg.update();
-              }
-              location.reload();
+              try {
+                if ('caches' in window) {
+                  var ks = await caches.keys();
+                  await Promise.all(ks.map(function (k) { return caches.delete(k); }));
+                }
+                if (navigator.serviceWorker) {
+                  var regs = await navigator.serviceWorker.getRegistrations();
+                  await Promise.all(regs.map(function (rg) { return rg.unregister(); }));
+                }
+              } catch (e) {}
+              location.replace(location.pathname + '?v=' + Date.now() + location.hash);
             }
           }),
           confirmBtn('danger', 'Выйти из профиля на этом устройстве', 'Точно выйти?', async function () {
             await apiCall('logout', {});
             S.token = ''; S.state = null;
             saveCfg({ token: '' });
+            try { localStorage.removeItem(STATE_CACHE_KEY); } catch (e) {}
             render();
           })
         ])
@@ -2625,9 +2645,22 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
     }
 
     if (S.token) {
+      // Мгновенно отрисовываем последний сохранённый экран без белого/пустого ожидания (0 мс), а в фоне обновляем с сервера
+      if (!window.__oesBase) {
+        try {
+          var cachedSt = JSON.parse(localStorage.getItem(STATE_CACHE_KEY) || 'null');
+          if (cachedSt && cachedSt.me) {
+            S.state = cachedSt;
+            render();
+          }
+        } catch (e) {}
+      }
       var r = await apiCall('boot', {});
       if (!r || !r.ok) {
-        S.token = ''; saveCfg({ token: '' });
+        if (r && (r.code === 'key' || r.code === 'off')) {
+          S.token = ''; S.state = null; saveCfg({ token: '' });
+          try { localStorage.removeItem(STATE_CACHE_KEY); } catch (e) {}
+        }
       }
     }
     var curRoute = parseRoute();
