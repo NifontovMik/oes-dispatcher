@@ -1,0 +1,2355 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#11386b">
+<meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>ОЭС Диспетчер</title>
+<style>
+:root {
+  --bg: #f2f5f9;
+  --panel: #ffffff;
+  --ink: #16202c;
+  --muted: #586575;
+  --line: #d6dde6;
+  --hdr: #11386b;
+  --primary: #174b8e;
+  --primary-dark: #10376a;
+  --gold: #d99b26;
+  --ok: #1b6e32;
+  --ok-bg: #e2f3e6;
+  --warn: #7d4e00;
+  --warn-bg: #fff1d4;
+  --red: #a31919;
+  --red-bg: #fce6e6;
+  --blue: #145099;
+  --blue-bg: #e6effb;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; height: 100%;
+  background: var(--bg); color: var(--ink);
+  font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+[hidden] { display: none !important; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; touch-action: manipulation; }
+button:disabled { opacity: 0.52; cursor: default; }
+input, textarea, select {
+  width: 100%; background: var(--panel); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 10px;
+  padding: 10px 12px; font-size: 16px;
+}
+textarea { resize: vertical; min-height: 76px; }
+input:focus, textarea:focus, select:focus, button:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: 1px;
+}
+
+/* Вход и подключение */
+#authWrap {
+  min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.authCard {
+  width: 100%; max-width: 440px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 16px; padding: 22px 20px;
+  box-shadow: 0 8px 28px rgba(17,56,107,0.08);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.authBrand { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.authLogo {
+  width: 38px; height: 38px; border-radius: 10px; background: var(--hdr); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px;
+}
+.segTabs {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+  background: var(--bg); padding: 4px; border-radius: 10px;
+}
+.segTabs button {
+  border: 0; background: transparent; padding: 8px 6px; border-radius: 8px;
+  font-size: 13px; font-weight: 600; color: var(--muted);
+}
+.segTabs button.on { background: var(--panel); color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+/* Основной каркас приложения: мобильный + широкий ПК */
+#appShell {
+  min-height: 100%; display: flex; flex-direction: column;
+}
+header.topbar {
+  position: sticky; top: 0; z-index: 30;
+  background: var(--hdr); color: #fff;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 14px; padding-top: calc(8px + env(safe-area-inset-top));
+  min-height: 56px; box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+}
+.brandWrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brandBadge {
+  width: 32px; height: 32px; border-radius: 8px; background: rgba(255,255,255,0.16);
+  border: 1.5px solid var(--gold); display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 15px; flex-shrink: 0;
+}
+.brandText { min-width: 0; }
+.brandTitle { font-weight: 700; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.brandSub { font-size: 12px; opacity: 0.84; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topActions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.topBtn {
+  background: rgba(255,255,255,0.14); color: #fff; border: 0; border-radius: 9px;
+  min-height: 36px; padding: 0 10px; font-weight: 600; font-size: 13px; white-space: nowrap;
+}
+.topBtn:active { background: rgba(255,255,255,0.26); }
+
+#busyBar {
+  height: 3px; background: linear-gradient(90deg, var(--gold) 0 38%, var(--blue-bg) 38% 100%);
+  background-size: 200% 100%; animation: slideBar 1s linear infinite;
+}
+@keyframes slideBar { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+.workspace {
+  flex: 1; display: flex; width: 100%; max-width: 1240px; margin: 0 auto;
+}
+aside#sideNav { display: none; }
+main#mainContent {
+  flex: 1; min-width: 0; padding: 14px 14px calc(86px + env(safe-area-inset-bottom));
+  max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px;
+}
+
+nav#bottomNav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+  background: var(--panel); border-top: 1px solid var(--line);
+  display: flex; padding-bottom: env(safe-area-inset-bottom);
+}
+nav#bottomNav button {
+  flex: 1; min-height: 54px; border: 0; background: transparent;
+  font-size: 12px; font-weight: 600; color: var(--muted);
+  border-top: 3px solid transparent; padding: 4px 2px;
+}
+nav#bottomNav button.on { color: var(--primary); font-weight: 700; border-top-color: var(--primary); }
+
+@media (min-width: 960px) {
+  nav#bottomNav { display: none; }
+  aside#sideNav {
+    display: flex; flex-direction: column; gap: 6px;
+    width: 240px; flex-shrink: 0; padding: 18px 14px;
+    border-right: 1px solid var(--line); background: var(--panel);
+  }
+  aside#sideNav button {
+    text-align: left; border: 1px solid transparent; background: transparent;
+    padding: 11px 13px; border-radius: 10px; font-weight: 600; font-size: 14px; color: var(--muted);
+  }
+  aside#sideNav button.on {
+    background: var(--blue-bg); color: var(--primary); border-color: #c5d9f5; font-weight: 700;
+  }
+  main#mainContent { max-width: 980px; padding: 20px 24px 40px; }
+}
+
+/* Карточки и элементы */
+.banner {
+  padding: 11px 14px; border-radius: 11px; font-size: 14px; font-weight: 600;
+  border: 1px solid var(--line);
+}
+.banner.ok { background: var(--ok-bg); color: var(--ok); border-color: #b7dfc2; }
+.banner.bad { background: var(--red-bg); color: var(--red); border-color: #efb8b8; }
+.banner.warn { background: var(--warn-bg); color: var(--warn); border-color: #eed091; }
+.banner.info { background: var(--blue-bg); color: var(--blue); border-color: #bfd5f5; }
+
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 13px;
+  padding: 14px; display: flex; flex-direction: column; gap: 10px;
+}
+.card.lead { border: 2px solid var(--primary); }
+.card.warn { border-color: #e2a93b; background: #fffdf8; }
+.card.alarm { border-color: var(--red); }
+
+.rowBetween { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 600px) {
+  .grid2 { grid-template-columns: 1fr; }
+  .grid4 { grid-template-columns: 1fr 1fr; }
+}
+
+h1 { margin: 0; font-size: 20px; font-weight: 700; }
+h2 {
+  margin: 6px 0 0; font-size: 12px; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.sub { font-size: 13px; color: var(--muted); }
+.mono { font-family: var(--mono); }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 44px; padding: 8px 14px; border-radius: 10px; font-weight: 600;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  text-decoration: none; text-align: center;
+}
+.btn.full { width: 100%; }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn.primary:active { background: var(--primary-dark); }
+.btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+.btn.danger { background: var(--panel); border-color: var(--red); color: var(--red); }
+.btn.tg { background: #1c7ed6; border-color: #1c7ed6; color: #fff; }
+.btn.small { min-height: 34px; padding: 5px 10px; font-size: 13px; border-radius: 8px; }
+.backBtn {
+  align-self: flex-start; border: 0; background: transparent; color: var(--primary);
+  font-weight: 700; padding: 4px 8px 4px 0; min-height: 34px;
+}
+
+.chip {
+  display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 700; white-space: nowrap;
+}
+.chip.blue { background: var(--blue-bg); color: var(--blue); }
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+.chip.warn { background: var(--warn-bg); color: var(--warn); }
+.chip.red { background: var(--red-bg); color: var(--red); }
+.chip.grey { background: #e8edf2; color: #445160; }
+.tagBadge {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 6px;
+  font-family: var(--mono); font-size: 12px; font-weight: 700;
+  background: var(--blue-bg); color: var(--primary); border: 1px solid #c3d7f4;
+}
+
+.stepsBar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.stepsBar div { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+.stepsBar div::before { content: ""; height: 4px; border-radius: 2px; background: var(--line); }
+.stepsBar div.on { color: var(--primary); font-weight: 700; }
+.stepsBar div.on::before { background: var(--primary); }
+
+.taskItem {
+  width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px;
+}
+.taskItem:active { background: #f7f9fc; }
+.taskItem.alarm { border-color: var(--red); }
+.taskItem.stage { border: 2px solid #d99b26; background: #fffdf7; }
+
+.kv { display: flex; flex-direction: column; gap: 2px; }
+.kv .k { font-size: 12px; color: var(--muted); }
+.kv .v { white-space: pre-wrap; word-break: break-word; }
+label.fld { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--muted); }
+label.fld input, label.fld textarea, label.fld select { font-weight: 400; color: var(--ink); }
+
+.tblWrap { overflow-x: auto; }
+table.cleanTbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.cleanTbl th, table.cleanTbl td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div id="authWrap" hidden>
+  <div class="authCard" id="authCard"></div>
+</div>
+
+<div id="appShell" hidden>
+  <header class="topbar">
+    <div class="brandWrap">
+      <div class="brandBadge">&#10003;</div>
+      <div class="brandText">
+        <div class="brandTitle" id="hdrBrand">ОЭС · Диспетчер</div>
+        <div class="brandSub" id="hdrUser"></div>
+      </div>
+    </div>
+    <div class="topActions">
+      <button type="button" class="topBtn" id="btnLang" title="Язык / Language"></button>
+      <button type="button" class="topBtn" id="btnRefresh" title="Обновить">&#x21bb;</button>
+      <button type="button" class="topBtn" id="btnSettings" title="Настройки">&#9881;</button>
+    </div>
+  </header>
+  <div id="busyBar" hidden></div>
+  <div class="workspace">
+    <aside id="sideNav"></aside>
+    <main id="mainContent"></main>
+  </div>
+  <nav id="bottomNav"></nav>
+</div>
+
+<script>
+(function () {
+  var APP_VERSION = '2.0.0';
+  var STORE_KEY = 'oes_disp_v2_cfg';
+
+  // ====================== Локализация интерфейса (RU / EN / BN) ======================
+  var DICT = {
+    ru: {
+      brand: 'ОЭС · Диспетчер',
+      tabToday: 'Сегодня',
+      tabPlan: '+ План / Поручить',
+      tabSamples: 'Образцы',
+      tabChains: 'Пульт и Цепочки',
+      tabAi: '✨ ИИ-ОЭС',
+      tabPeople: 'Люди',
+      tabPackages: 'Протоколы',
+      tabSettings: 'Настройки',
+      stepInput: 'Требуется план',
+      stepWork: 'В работе',
+      stepReport: 'Требуется отчёт',
+      stepDone: 'День выполнен',
+      aiOpen: 'ИИ-помощник открыт',
+      aiLocked: 'ИИ-помощник закрыт до внесения плана',
+      stageIncoming: 'Входящие этапы на приёмку',
+      waitDecision: 'Ждут вашего решения',
+      myToday: 'Задачи на сегодня',
+      pastOpen: 'Прошлые дни: не закрыто',
+      bigTasks: 'Большие задачи',
+      btnAcceptStage: 'Принять этап в работу',
+      btnRejectStage: 'Не принять — вернуть с замечанием',
+      btnSubmit: 'Сдать результат / Следующий этап',
+      btnRemindTg: '🔔 Напомнить в TG',
+      btnResetTest: '🔄 Сбросить день (тест)'
+    },
+    en: {
+      brand: 'OES · Dispatcher',
+      tabToday: 'Today',
+      tabPlan: '+ Plan / Assign',
+      tabSamples: 'Samples',
+      tabChains: 'Control & Chains',
+      tabAi: '✨ OES AI',
+      tabPeople: 'People',
+      tabPackages: 'Protocols',
+      tabSettings: 'Settings',
+      stepInput: 'Plan required',
+      stepWork: 'In progress',
+      stepReport: 'Report due',
+      stepDone: 'Shift complete',
+      aiOpen: 'AI Assistant unlocked',
+      aiLocked: 'AI Assistant locked until shift plan is saved',
+      stageIncoming: 'Incoming Stages for Acceptance',
+      waitDecision: 'Awaiting Your Decision',
+      myToday: 'Today’s Shift Tasks',
+      pastOpen: 'Past Days: Unclosed',
+      bigTasks: 'Major Tasks',
+      btnAcceptStage: 'Accept Stage into Work',
+      btnRejectStage: 'Reject Stage — Return with Note',
+      btnSubmit: 'Submit Result / Next Stage',
+      btnRemindTg: '🔔 Remind in TG',
+      btnResetTest: '🔄 Reset Day (Test)'
+    },
+    bn: {
+      brand: 'OES · ডিসপ্যাচার',
+      tabToday: 'আজ',
+      tabPlan: '+ পরিকল্পনা / দায়িত্ব',
+      tabSamples: 'নমুনা',
+      tabChains: 'চেইন ও নিয়ন্ত্রণ',
+      tabAi: '✨ OES AI',
+      tabPeople: 'কর্মীবৃন্দ',
+      tabPackages: 'প্রটোকল',
+      tabSettings: 'সেটিংস',
+      stepInput: 'পরিকল্পনা প্রয়োজন',
+      stepWork: 'চলমান',
+      stepReport: 'রিপোর্ট প্রয়োজন',
+      stepDone: 'দিন সম্পন্ন',
+      aiOpen: 'AI অ্যাসিস্ট্যান্ট খোলা',
+      aiLocked: 'পরিকল্পনা জমা না দেওয়া পর্যন্ত AI লক',
+      stageIncoming: 'গ্রহণের অপেক্ষায় পরবর্তী ধাপ',
+      waitDecision: 'আপনার সিদ্ধান্তের অপেক্ষায়',
+      myToday: 'আজকের কাজ',
+      pastOpen: 'পূর্ববর্তী দিনের অসমাপ্ত কাজ',
+      bigTasks: 'বড় কাজ',
+      btnAcceptStage: 'ধাপটি গ্রহণ করুন',
+      btnRejectStage: 'ফেরত পাঠান (মন্তব্যসহ)',
+      btnSubmit: 'ফলাফল জমা / পরবর্তী ধাপ',
+      btnRemindTg: '🔔 TG রিমাইন্ডার',
+      btnResetTest: '🔄 দিন রিসেট (টেস্ট)'
+    }
+  };
+
+  // ====================== Выверенные образцы формулировок (деловой стиль ОЭС) ======================
+  var SAMPLES_BAD = [
+    {
+      area: 'ИД и ключи КС',
+      bad: 'Работаю по комплекту ИД 01UGA AK.TB0003-ST02, проверяю формы и акты.',
+      why: 'Указан процесс работы. Не определены итоговый документ, проверяемый объём и папка размещения.'
+    },
+    {
+      area: 'Служебные записки и ВК',
+      bad: 'Занимаюсь служебными записками на выдачу кабеля и стяжек со склада, решаю вопросы с ПТО.',
+      why: 'Формулировки «занимаюсь» и «решаю вопросы» не содержат предъявляемого документа, номера СЗ и получателя следующего этапа.'
+    },
+    {
+      area: 'Рабочая документация',
+      bad: 'Анализирую рабочую документацию по вентиляции 11/12URF.',
+      why: 'Анализ без зафиксированного выхода (таблицы расхождений, реестра или проекта письма) не является проверяемым результатом.'
+    },
+    {
+      area: 'Полевой контроль',
+      bad: 'Контроль прокладки кабеля и обход трасс в здании 22URF (Checking cable routes in 22URF).',
+      why: 'Не указаны конкретный шифр журнала, диапазон проверяемых линий и файл выгрузки обхода.'
+    }
+  ];
+
+  var SAMPLES_GOOD = [
+    {
+      key: 'id_tom',
+      area: '1. Комплект ИД по ключу КС',
+      tag: '01UGA AK.TB0003-ST02',
+      title: 'Собрать чистовой PDF тома ИД по ключу 01UGA AK.TB0003-ST02 с вложением сканов F-K1 и ВОР',
+      result: 'Сшитый чистовой PDF тома ИД с действующими сканами F-K1 из папки ОВК и вложенным ВОР V0001 C02 в конце реестра',
+      where: 'Сервер / Папка комплекта сдачи ключа 01UGA AK.TB0003-ST02',
+      who: 'Гурчунов Р.А. (ОИД) — проверка и передача на подпись',
+      time: '17:00'
+    },
+    {
+      key: 'sz_pto',
+      area: '2. Служебная записка на ВК и выдачу материалов',
+      tag: 'СЗ-2238',
+      title: 'Исправить Приложение 1 к СЗ № 2238 в шаблоне Excel ПТО и открыть доступ к папке',
+      result: 'Файлы .xlsx и .pdf СЗ № 2238 (партии 392 и 82 шт. разделены по двум УЛ согласно F-K1 ОВК) с открытым доступом по ссылке',
+      where: 'Google Диск / Папка СЗ-2238 + строка в реестре «Проекты СЗ в ПУ»',
+      who: 'Соколовский А.А. (ПТО) — согласование объёмов и КС списания',
+      time: '15:30'
+    },
+    {
+      key: 'rd_check',
+      area: '3. Сверка РД и подготовка письма согласования',
+      tag: '12URF ОВ',
+      title: 'Сверить спецификацию S0001 с чертежами РД по 3 комплектам вентиляции 12URF',
+      result: 'Таблица расхождений (лист, позиция, проект/факт; при отсутствии — запись «проверено, расхождений нет») для письма в АО АСЭ',
+      where: 'Сервер / Рабочая папка комплекта 12URF / Реестр_сверки_S0001.xlsx',
+      who: 'Начальник ПТО — выпуск письма согласования',
+      time: '16:30'
+    },
+    {
+      key: 'ikj_walk',
+      area: '4. Полевой обход кабельных трасс (ИКЖ)',
+      tag: '22URF.0.AE.MB0001',
+      title: 'Выполнить полевой обход линий № 1–15 кабельного журнала 22URF.0.AE.MB0001',
+      result: 'Заполненные фактические полки и длины по 15 линиям в IKJ Field + выгруженный файл ИКЖ в Excel (RU/EN)',
+      where: 'База IKJ Field + папка обходов ЭМО 22URF',
+      who: 'Зюськин А.Н. (начальник ЭМО) — приёмка и подача ИКЖ на подпись',
+      time: '17:30'
+    },
+    {
+      key: 'letters_sec',
+      area: '5. Пакет исходящих писем филиала (Приёмная / Помощник)',
+      tag: 'ИСХ-ПИСЬМА',
+      title: 'Проверить оформление пакета исходящих писем в АО АСЭ (RU+EN) и зарегистрировать в журнале',
+      result: 'Проверенные PDF+DOCX строго на бланке филиала в НРБ со всеми двуязычными приложениями и присвоенными исходящими номерами',
+      where: 'Сервер 117.00_Секретарь_НРБ / 03-26 ИСХ + Журнал регистрации исходящих',
+      who: 'Руководитель филиала (на подпись) → отправка в АО АСЭ',
+      time: '17:00'
+    }
+  ];
+
+  // ====================== Чистая реализация SHA-256 (работает и без HTTPS на file://) ======================
+  function sha256Hex(ascii) {
+    var utf8 = unescape(encodeURIComponent(String(ascii)));
+    var K = [
+      0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+    ];
+    var H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    var l = utf8.length * 8;
+    var words = [];
+    for (var i = 0; i < utf8.length; i++) words[i >> 2] |= utf8.charCodeAt(i) << (24 - (i % 4) * 8);
+    words[utf8.length >> 2] |= 0x80 << (24 - (utf8.length % 4) * 8);
+    words[(((utf8.length + 8) >> 6) << 4) + 15] = l;
+    var W = new Array(64);
+    function rotr(n, x) { return (x >>> n) | (x << (32 - n)); }
+    for (var j = 0; j < words.length; j += 16) {
+      for (var t = 0; t < 16; t++) W[t] = words[j + t] | 0;
+      for (var t2 = 16; t2 < 64; t2++) {
+        var s0 = rotr(7, W[t2 - 15]) ^ rotr(18, W[t2 - 15]) ^ (W[t2 - 15] >>> 3);
+        var s1 = rotr(17, W[t2 - 2]) ^ rotr(19, W[t2 - 2]) ^ (W[t2 - 2] >>> 10);
+        W[t2] = (W[t2 - 16] + s0 + W[t2 - 7] + s1) | 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (var k = 0; k < 64; k++) {
+        var S1 = rotr(6, e) ^ rotr(11, e) ^ rotr(25, e);
+        var ch = (e & f) ^ ((~e) & g);
+        var temp1 = (h + S1 + ch + K[k] + W[k]) | 0;
+        var S0 = rotr(2, a) ^ rotr(13, a) ^ rotr(22, a);
+        var maj = (a & b) ^ (a & c) ^ (b & c);
+        var temp2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + temp1) | 0;
+        d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+      }
+      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+      H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+    }
+    var out = '';
+    for (var m = 0; m < 8; m++) {
+      for (var s = 28; s >= 0; s -= 4) out += ((H[m] >>> s) & 0xf).toString(16);
+    }
+    return out;
+  }
+
+  function hashPassword(login, password) {
+    return sha256Hex('oes_pw_v2:' + String(login || '').trim().toLowerCase() + ':' + String(password || ''));
+  }
+
+  // ====================== Состояние клиента ======================
+  function loadCfg() {
+    try { return JSON.parse(localStorage.getItem(STORE_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  function saveCfg(patch) {
+    var cur = loadCfg();
+    for (var k in patch) cur[k] = patch[k];
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(cur)); } catch (e) {}
+    return cur;
+  }
+
+  var cfg = loadCfg();
+  var S = {
+    baseId: cfg.baseId || '',
+    baseUrl: cfg.baseUrl || '',
+    token: cfg.token || '',
+    lang: cfg.lang || 'ru',
+    authTab: 'login',
+    inviteCode: '',
+    busy: 0,
+    banner: null,
+    state: null,
+    taskDetails: {},
+    planMode: 'form', // 'form' | 'ai'
+    planForm: { to: '', tag: '', title: '', result: '', where: '', who: '', date: '', time: '17:00', sendTg: true },
+    aiRawText: '',
+    aiDrafts: null,
+    lastTgDeliveries: null,
+    aiAssistMode: 'check_doc',
+    aiAssistText: '',
+    aiAssistReply: '',
+    tgLinkInfo: null,
+    lastInviteIssued: null
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function L() { return DICT[S.lang] || DICT.ru; }
+
+  // ====================== Построение DOM без innerHTML для пользовательских данных ======================
+  function el(tag, attrs, kids) {
+    var node = document.createElement(tag);
+    if (attrs) {
+      for (var k in attrs) {
+        var v = attrs[k];
+        if (v == null || v === false) continue;
+        if (k === 'class') node.className = v;
+        else if (k === 'text') node.textContent = v;
+        else if (k === 'value') node.value = v;
+        else if (k === 'checked') node.checked = !!v;
+        else if (k.slice(0, 2) === 'on' && typeof v === 'function') node.addEventListener(k.slice(2), v);
+        else if (v === true) node.setAttribute(k, '');
+        else node.setAttribute(k, v);
+      }
+    }
+    appendKids(node, kids);
+    return node;
+  }
+  function appendKids(node, kids) {
+    if (kids == null || kids === false) return;
+    if (Array.isArray(kids)) {
+      for (var i = 0; i < kids.length; i++) appendKids(node, kids[i]);
+      return;
+    }
+    node.appendChild(typeof kids === 'string' ? document.createTextNode(kids) : kids);
+  }
+  function kv(label, val, cls) {
+    if (!val) return null;
+    return el('div', { 'class': 'kv' }, [
+      el('span', { 'class': 'k', text: label }),
+      el('span', { 'class': 'v' + (cls ? ' ' + cls : ''), text: val })
+    ]);
+  }
+  function confirmBtn(cls, label, confirmLabel, onConfirm) {
+    var timer = null;
+    var b = el('button', { type: 'button', 'class': 'btn ' + cls, text: label });
+    b.addEventListener('click', function () {
+      if (S.busy) return;
+      if (!timer) {
+        b.textContent = confirmLabel;
+        timer = setTimeout(function () { timer = null; b.textContent = label; }, 4000);
+        return;
+      }
+      clearTimeout(timer); timer = null; b.textContent = label;
+      onConfirm();
+    });
+    return b;
+  }
+
+  function showBanner(text, kind) {
+    S.banner = text ? { text: text, kind: kind || 'ok' } : null;
+  }
+
+  // ====================== Связь с сервером Google Apps Script (или локальным имитатором) ======================
+  function extractDeploymentUrl(input) {
+    var s = String(input || '').trim();
+    if (!s) return { id: '', url: '' };
+    var m = /https:\/\/script\.google\.com\/(?:a\/macros\/[^\/]+\/|macros\/)s\/([A-Za-z0-9_-]+)\/exec/.exec(s);
+    if (m) return { id: m[1], url: m[0] };
+    if (/^[A-Za-z0-9_-]{25,120}$/.test(s)) {
+      return { id: s, url: 'https://script.google.com/macros/s/' + s + '/exec' };
+    }
+    return { id: '', url: '' };
+  }
+
+  function apiEndpoint() {
+    if (S.baseUrl) return S.baseUrl;
+    if (S.baseId) return 'https://script.google.com/macros/s/' + encodeURIComponent(S.baseId) + '/exec';
+    return '';
+  }
+
+  async function apiCall(action, payload) {
+    var body = Object.assign({ a: action, k: S.token }, payload || {});
+    S.busy++;
+    $('busyBar').hidden = false;
+    try {
+      if (window.__oesBase) {
+        var localRes = await window.__oesBase(body);
+        if (localRes && localRes.state) S.state = localRes.state;
+        return localRes;
+      }
+      var url = apiEndpoint();
+      if (!url) return { ok: false, error: 'Не указан адрес сервера Google Apps Script.', code: 'no_url' };
+      var ctl = new AbortController();
+      var tm = setTimeout(function () { ctl.abort(); }, 65000);
+      try {
+        var resp = await fetch(url, {
+          method: 'POST',
+          body: JSON.stringify(body),
+          redirect: 'follow',
+          signal: ctl.signal,
+          cache: 'no-store'
+        });
+        if (!resp.ok) return { ok: false, error: 'Ошибка сети (' + resp.status + '). Проверьте интернет.' };
+        var res = JSON.parse(await resp.text());
+        if (res && !res.ok && (res.code === 'key' || res.code === 'off')) {
+          S.token = '';
+          saveCfg({ token: '' });
+          S.state = null;
+          render();
+        }
+        if (res && res.ok && res.state) {
+          S.state = res.state;
+          if (res.state.me && res.state.me.lang && !cfg.langManual) {
+            S.lang = res.state.me.lang;
+          }
+        }
+        return res;
+      } finally {
+        clearTimeout(tm);
+      }
+    } catch (e) {
+      return { ok: false, error: 'Нет связи с сервером. Проверьте подключение к интернету и адрес развёртывания.' };
+    } finally {
+      S.busy = Math.max(0, S.busy - 1);
+      $('busyBar').hidden = S.busy === 0;
+    }
+  }
+
+  // ====================== Маршрутизация (#/...) и кнопка «Назад» ======================
+  function parseRoute() {
+    var h = String(location.hash || '').replace(/^#\/?/, '');
+    var parts = h.split('/').filter(Boolean);
+    if (parts[0] === 'in' && parts[1]) {
+      var info = extractDeploymentUrl(parts[1]);
+      if (info.url) {
+        S.baseId = info.id; S.baseUrl = info.url;
+        saveCfg({ baseId: info.id, baseUrl: info.url });
+      }
+      history.replaceState(null, '', '#/today');
+      return { view: 'today' };
+    }
+    if (parts[0] === 'invite') {
+      if (parts.length >= 3) {
+        var inf = extractDeploymentUrl(parts[1]);
+        if (inf.url) { S.baseId = inf.id; S.baseUrl = inf.url; saveCfg({ baseId: inf.id, baseUrl: inf.url }); }
+        S.inviteCode = parts[2];
+      } else if (parts[1]) {
+        S.inviteCode = parts[1];
+      }
+      S.authTab = 'invite';
+    }
+    // Совместимость со старой ссылкой ?k=... из 0.6.0
+    var qm = /[?&]k=([0-9a-f]{32})/i.exec(location.search);
+    if (qm && !S.token) {
+      S.inviteCode = qm[1].toLowerCase();
+      S.authTab = 'invite';
+    }
+
+    var v = parts[0] || 'today';
+    if (v === 'task' && parts[1]) return { view: 'task', id: parts[1] };
+    if (v === 'submit' && parts[1]) return { view: 'submit', id: parts[1] };
+    if (v === 'move' && parts[1]) return { view: 'move', id: parts[1] };
+    if (v === 'ask' && parts[1]) return { view: 'ask', id: parts[1] };
+    if (v === 'person') return { view: 'person', id: parts[1] || '' };
+    if (['today', 'plan', 'samples', 'chains', 'ai', 'people', 'packages', 'settings'].indexOf(v) >= 0) {
+      return { view: v };
+    }
+    return { view: 'today' };
+  }
+
+  function navTo(hash, keepBanner) {
+    if (!keepBanner) S.banner = null;
+    if (location.hash === hash) render();
+    else location.hash = hash;
+  }
+
+  window.addEventListener('hashchange', function () {
+    var r = parseRoute();
+    if (r.view === 'task' && S.state && r.id) loadTaskDetail(r.id);
+    render();
+    window.scrollTo(0, 0);
+  });
+
+  async function loadTaskDetail(id) {
+    var r = await apiCall('openTask', { id: id });
+    if (r && r.ok) {
+      S.taskDetails[id] = { history: r.history || [], chain: r.chain || [] };
+      render();
+    }
+  }
+
+  // ====================== Экран входа ======================
+  function renderAuth() {
+    $('appShell').hidden = true;
+    $('authWrap').hidden = false;
+    var box = $('authCard');
+    box.innerHTML = '';
+
+    var needServer = !window.__oesBase && !apiEndpoint();
+
+    box.appendChild(el('div', { 'class': 'authBrand' }, [
+      el('div', { style: 'display:flex;align-items:center;gap:10px' }, [
+        el('div', { 'class': 'authLogo', text: 'ОЭС' }),
+        el('div', null, [
+          el('div', { style: 'font-weight:800;font-size:18px', text: 'ОЭС Диспетчер' }),
+          el('div', { 'class': 'sub', text: 'Филиал в НРБ · версия ' + APP_VERSION })
+        ])
+      ]),
+      el('button', {
+        type: 'button', 'class': 'btn small',
+        text: S.lang.toUpperCase(),
+        onclick: cycleLang
+      })
+    ]));
+
+    if (S.banner) {
+      box.appendChild(el('div', { 'class': 'banner ' + S.banner.kind, text: S.banner.text }));
+    }
+
+    if (needServer) {
+      var srvInput = el('input', { type: 'text', placeholder: 'https://script.google.com/macros/s/…/exec', autocomplete: 'off' });
+      box.appendChild(el('div', { 'class': 'banner info', text: 'Шаг 1 (один раз): вставьте ссылку развёртывания вашего скрипта Google (/exec) или пропишите её ID в base.json.' }));
+      box.appendChild(el('label', { 'class': 'fld' }, ['Ссылка сервера Google Apps Script (/exec)', srvInput]));
+      box.appendChild(el('button', {
+        type: 'button', 'class': 'btn primary full', text: 'Подключить сервер',
+        onclick: async function () {
+          var inf = extractDeploymentUrl(srvInput.value);
+          if (!inf.url) { showBanner('Вставьте полную ссылку веб-приложения Google, заканчивающуюся на /exec.', 'bad'); renderAuth(); return; }
+          S.baseId = inf.id; S.baseUrl = inf.url;
+          saveCfg({ baseId: inf.id, baseUrl: inf.url });
+          var ping = await apiCall('ping', {});
+          if (!ping || !ping.ok) {
+            showBanner((ping && ping.error) || 'Сервер не ответил. Проверьте, что развёртывание опубликовано с доступом «Все».', 'bad');
+          } else {
+            showBanner('Сервер подключён (версия ' + ping.version + '). Теперь войдите в профиль.', 'ok');
+          }
+          renderAuth();
+        }
+      }));
+      return;
+    }
+
+    box.appendChild(el('div', { 'class': 'segTabs' }, [
+      el('button', { type: 'button', 'class': S.authTab === 'login' ? 'on' : '', text: 'Вход', onclick: function () { S.authTab = 'login'; S.banner = null; renderAuth(); } }),
+      el('button', { type: 'button', 'class': S.authTab === 'invite' ? 'on' : '', text: 'По коду / ключу', onclick: function () { S.authTab = 'invite'; S.banner = null; renderAuth(); } }),
+      el('button', { type: 'button', 'class': S.authTab === 'ask' ? 'on' : '', text: 'Запросить доступ', onclick: function () { S.authTab = 'ask'; S.banner = null; renderAuth(); } })
+    ]));
+
+    if (S.authTab === 'login') {
+      var inLogin = el('input', { type: 'text', placeholder: 'nifontov, test или рабочая почта', autocomplete: 'username' });
+      var inPw = el('input', { type: 'password', placeholder: 'Пароль', autocomplete: 'current-password' });
+      var form = el('form', { style: 'display:flex;flex-direction:column;gap:10px' }, [
+        el('label', { 'class': 'fld' }, ['Логин или почта', inLogin]),
+        el('label', { 'class': 'fld' }, ['Пароль', inPw]),
+        el('button', { type: 'submit', 'class': 'btn primary full', text: 'Войти' })
+      ]);
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        var lg = inLogin.value.trim().toLowerCase();
+        var pw = inPw.value;
+        if (!lg || !pw) { showBanner('Введите логин и пароль.', 'bad'); renderAuth(); return; }
+        var r = await apiCall('login', { login: lg, pwHash: hashPassword(lg, pw), device: navigator.platform || 'Браузер' });
+        if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка входа.', 'bad'); renderAuth(); return; }
+        S.token = r.token;
+        saveCfg({ token: r.token });
+        S.banner = null;
+        render();
+      });
+      box.appendChild(form);
+      if (window.__oesBase) {
+        var quickBox = el('div', { 'class': 'banner info', style: 'display:flex;flex-direction:column;gap:8px' }, [
+          el('div', { text: 'Локальная проба на Маке (без сервера) — быстрый вход в 1 клик:' }),
+          el('button', {
+            type: 'button', 'class': 'btn primary small full',
+            text: '🏛 Войти в 1 клик: Нифонтов М.В. (Руководитель)',
+            onclick: async function () {
+              var r = await apiCall('login', { login: 'nifontov', pwHash: hashPassword('nifontov', 'admin1234'), device: 'Mac Preview' });
+              if (r && r.ok) { S.token = r.token; saveCfg({ token: r.token }); S.banner = null; render(); }
+            }
+          }),
+          el('button', {
+            type: 'button', 'class': 'btn small full',
+            text: '🔄 Войти в 1 клик: Помощница (Тест + кнопка Сбросить день)',
+            onclick: async function () {
+              var r = await apiCall('login', { login: 'test', pwHash: hashPassword('test', 'test1234'), device: 'Mac Preview' });
+              if (r && r.ok) { S.token = r.token; saveCfg({ token: r.token }); S.banner = null; render(); }
+            }
+          }),
+          el('button', {
+            type: 'button', 'class': 'btn small full',
+            text: '🌐 Войти в 1 клик: Рахман М. (Инженер ИД · বাংলা / EN)',
+            onclick: async function () {
+              var r = await apiCall('login', { login: 'rahman', pwHash: hashPassword('rahman', 'rahman123'), device: 'Mac Preview' });
+              if (r && r.ok) { S.token = r.token; saveCfg({ token: r.token }); S.banner = null; render(); }
+            }
+          })
+        ]);
+        box.appendChild(quickBox);
+      }
+    } else if (S.authTab === 'invite') {
+      var inCode = el('input', { type: 'text', value: S.inviteCode || '', placeholder: 'Код inv_… или прежний ключ входа (32 знака)', autocomplete: 'off' });
+      var inNewLogin = el('input', { type: 'text', placeholder: 'Придумайте логин или укажите почту (например nifontov)', autocomplete: 'username' });
+      var inNewPw = el('input', { type: 'password', placeholder: 'Задайте постоянный пароль (от 6 символов)', autocomplete: 'new-password' });
+      box.appendChild(el('div', { 'class': 'sub', text: 'Один раз введите выданный код приглашения (или ваш прежний ключ из ссылки ?k=…) и задайте постоянный пароль для телефона и компьютера.' }));
+      box.appendChild(el('label', { 'class': 'fld' }, ['Код приглашения или прежний ключ', inCode]));
+      box.appendChild(el('label', { 'class': 'fld' }, ['Ваш логин / почта для следующих входов', inNewLogin]));
+      box.appendChild(el('label', { 'class': 'fld' }, ['Ваш новый пароль', inNewPw]));
+      box.appendChild(el('button', {
+        type: 'button', 'class': 'btn primary full', text: 'Сохранить пароль и войти',
+        onclick: async function () {
+          var code = inCode.value.trim();
+          var m = /[?&]k=([0-9a-f]{32})/i.exec(code);
+          if (m) code = m[1];
+          var lg = inNewLogin.value.trim().toLowerCase();
+          var pw = inNewPw.value;
+          if (!code) { showBanner('Вставьте код приглашения или прежний ключ.', 'bad'); renderAuth(); return; }
+          if (!lg || lg.length < 3) { showBanner('Укажите логин не короче 3 символов.', 'bad'); renderAuth(); return; }
+          if (!pw || pw.length < 6) { showBanner('Пароль должен быть не короче 6 символов.', 'bad'); renderAuth(); return; }
+          var r = await apiCall('login', { invite: code, login: lg, pwHash: hashPassword(lg, pw), lang: S.lang, device: navigator.platform || 'Браузер' });
+          if (!r || !r.ok) { showBanner((r && r.error) || 'Код не подошёл.', 'bad'); renderAuth(); return; }
+          S.token = r.token;
+          S.inviteCode = '';
+          saveCfg({ token: r.token });
+          showBanner('Вход выполнен, постоянный пароль сохранён.', 'ok');
+          navTo('#/today', true);
+        }
+      }));
+    } else {
+      var rqFio = el('input', { type: 'text', placeholder: 'Фамилия Имя Отчество' });
+      var rqPost = el('input', { type: 'text', placeholder: 'Должность' });
+      var rqDept = el('input', { type: 'text', placeholder: 'Отдел (ПТО, ЭМО, ОИД, ОВК…)' });
+      var rqLogin = el('input', { type: 'text', placeholder: 'Рабочая почта или логин' });
+      var rqPw = el('input', { type: 'password', placeholder: 'Придумайте пароль (от 6 символов)' });
+      box.appendChild(el('label', { 'class': 'fld' }, ['ФИО — обязательно', rqFio]));
+      box.appendChild(el('label', { 'class': 'fld' }, ['Должность — обязательно', rqPost]));
+      box.appendChild(el('label', { 'class': 'fld' }, ['Подразделение', rqDept]));
+      box.appendChild(el('label', { 'class': 'fld' }, ['Логин / Почта — обязательно', rqLogin]));
+      box.appendChild(el('label', { 'class': 'fld' }, ['Пароль — обязательно', rqPw]));
+      box.appendChild(el('button', {
+        type: 'button', 'class': 'btn primary full', text: 'Отправить заявку руководителю',
+        onclick: async function () {
+          var lg = rqLogin.value.trim().toLowerCase();
+          var pw = rqPw.value;
+          if (!lg || pw.length < 6) { showBanner('Укажите логин и пароль не короче 6 символов.', 'bad'); renderAuth(); return; }
+          var r = await apiCall('requestAccess', { fio: rqFio.value, post: rqPost.value, dept: rqDept.value, login: lg, pwHash: hashPassword(lg, pw), lang: S.lang });
+          if (!r || !r.ok) { showBanner((r && r.error) || 'Не удалось отправить заявку.', 'bad'); renderAuth(); return; }
+          S.authTab = 'login';
+          showBanner('Заявка отправлена руководителю филиала. После подтверждения войдите со своим логином и паролем.', 'ok');
+          renderAuth();
+        }
+      }));
+    }
+
+    if (!window.__oesBase) {
+      box.appendChild(el('button', {
+        type: 'button', 'class': 'btn small', style: 'align-self:center;margin-top:4px',
+        text: 'Сменить адрес сервера',
+        onclick: function () { S.baseId = ''; S.baseUrl = ''; saveCfg({ baseId: '', baseUrl: '' }); renderAuth(); }
+      }));
+    }
+  }
+
+  // ====================== Главный рендер авторизованного приложения ======================
+  function cycleLang() {
+    var order = ['ru', 'en', 'bn'];
+    var next = order[(order.indexOf(S.lang) + 1) % order.length];
+    S.lang = next;
+    saveCfg({ lang: next, langManual: true });
+    if (S.state) apiCall('setCredentials', { lang: next });
+    render();
+  }
+
+  function taskText(t) {
+    if (t.tr && t.tr[S.lang] && t.tr[S.lang].title) {
+      return { title: t.tr[S.lang].title, result: t.tr[S.lang].result || t.result };
+    }
+    return { title: t.title, result: t.result };
+  }
+
+  function whenText(stamp) {
+    if (!stamp || !S.state) return '';
+    var d = stamp.slice(0, 10), t = stamp.slice(11, 16);
+    var today = S.state.now.date;
+    var label = d === today ? (S.lang === 'en' ? 'today' : (S.lang === 'bn' ? 'আজ' : 'сегодня')) : (d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4));
+    return label + (t ? ', ' + t : '');
+  }
+
+  function statusChip(t) {
+    var nowStamp = S.state.now.date + ' ' + S.state.now.time;
+    if (t.state === 'Ожидает приёмки') return ['Ждёт приёмки этапа', 'warn'];
+    if (t.state === 'Этап отклонён') return ['Этап отклонён', 'red'];
+    if (t.state === 'Переделать') return ['Переделать', 'red'];
+    if (t.state === 'Не сделана') return t.move === 'ждёт' ? ['Перенос ждёт', 'warn'] : ['Не сделана', 'red'];
+    if (t.state === 'Сдана') return t.stageState === 'ждёт' ? ['Сдано · ждёт приёмки этапа', 'blue'] : ['Сдано', 'ok'];
+    if (t.state === 'Выполнено' || t.state === 'Результат принят') return [t.state, 'ok'];
+    if (t.mine && t.isNew) return ['Новая', 'blue'];
+    if (t.deadline && t.deadline < nowStamp) return ['Просрочено', 'red'];
+    return ['В работе', 'grey'];
+  }
+
+  function renderTaskRow(t, showExecutor) {
+    var c = statusChip(t);
+    var tr = taskText(t);
+    var metaParts = [];
+    if (showExecutor || !t.mine) metaParts.push(t.executorName);
+    else if (t.poster !== t.executor) metaParts.push('От: ' + t.posterName);
+    if (t.deadline) metaParts.push('до ' + whenText(t.deadline));
+
+    return el('button', {
+      type: 'button',
+      'class': 'taskItem' + (c[1] === 'red' ? ' alarm' : '') + (t.state === 'Ожидает приёмки' ? ' stage' : ''),
+      onclick: function () { navTo('#/task/' + t.id); }
+    }, [
+      el('div', { 'class': 'rowBetween' }, [
+        el('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' }, [
+          t.tag ? el('span', { 'class': 'tagBadge', text: t.tag }) : null,
+          el('span', { 'class': 'sub mono', text: t.id })
+        ]),
+        el('span', { 'class': 'chip ' + c[1], text: c[0] })
+      ]),
+      el('div', { style: 'font-weight:700;font-size:15px', text: tr.title }),
+      S.lang !== 'ru' && t.title !== tr.title ? el('div', { 'class': 'sub', text: 'RU: ' + t.title }) : null,
+      el('div', { 'class': 'sub', text: metaParts.join(' · ') })
+    ]);
+  }
+
+  function render() {
+    var route = parseRoute();
+    if (!S.token || !S.state) {
+      renderAuth();
+      return;
+    }
+
+    $('authWrap').hidden = true;
+    $('appShell').hidden = false;
+
+    var st = S.state;
+    var d = L();
+    $('hdrBrand').textContent = d.brand;
+    $('hdrUser').textContent = st.me.fio + (st.me.isTest ? ' · ТЕСТ' : (' · ' + (st.me.post || '')));
+    $('btnLang').textContent = '🌐 ' + (S.lang === 'bn' ? 'বাংলা' : S.lang.toUpperCase());
+
+    var navItems = [
+      { id: 'today', label: d.tabToday },
+      { id: 'plan', label: d.tabPlan },
+      { id: 'samples', label: d.tabSamples },
+      { id: 'ai', label: d.tabAi }
+    ];
+    if (st.me.isBoss || st.me.role === 'админ') {
+      navItems.splice(1, 0, { id: 'chains', label: d.tabChains });
+    }
+    if (st.me.role === 'админ') {
+      navItems.push({ id: 'people', label: d.tabPeople + (st.requests && st.requests.length ? ' (' + st.requests.length + ')' : '') });
+      navItems.push({ id: 'packages', label: d.tabPackages });
+    }
+
+    var activeNav = route.view;
+    if (['task', 'submit', 'move', 'ask'].indexOf(activeNav) >= 0) activeNav = 'today';
+    if (activeNav === 'person') activeNav = 'people';
+
+    // Боковое меню (ПК) и нижнее меню (Телефон)
+    var side = $('sideNav');
+    side.innerHTML = '';
+    navItems.concat([{ id: 'settings', label: '⚙ ' + d.tabSettings }]).forEach(function (item) {
+      side.appendChild(el('button', {
+        type: 'button', 'class': activeNav === item.id ? 'on' : '', text: item.label,
+        onclick: function () { navTo('#/' + item.id); }
+      }));
+    });
+
+    var bot = $('bottomNav');
+    bot.innerHTML = '';
+    var mobileTabs = navItems.slice(0, 5);
+    mobileTabs.forEach(function (item) {
+      bot.appendChild(el('button', {
+        type: 'button', 'class': activeNav === item.id ? 'on' : '', text: item.label,
+        onclick: function () { navTo('#/' + item.id); }
+      }));
+    });
+
+    var main = $('mainContent');
+    main.innerHTML = '';
+    if (S.banner) {
+      main.appendChild(el('div', { 'class': 'banner ' + S.banner.kind, text: S.banner.text }));
+    }
+
+    if (route.view === 'today') appendKids(main, viewToday());
+    else if (route.view === 'plan') appendKids(main, viewPlan());
+    else if (route.view === 'samples') appendKids(main, viewSamples());
+    else if (route.view === 'chains') appendKids(main, viewChains());
+    else if (route.view === 'ai') appendKids(main, viewAi());
+    else if (route.view === 'task') appendKids(main, viewTask(route.id));
+    else if (route.view === 'submit') appendKids(main, viewSubmit(route.id));
+    else if (route.view === 'move') appendKids(main, viewMove(route.id));
+    else if (route.view === 'ask') appendKids(main, viewAsk(route.id));
+    else if (route.view === 'people') appendKids(main, viewPeople());
+    else if (route.view === 'person') appendKids(main, viewPerson(route.id));
+    else if (route.view === 'packages') appendKids(main, viewPackages());
+    else if (route.view === 'settings') appendKids(main, viewSettings());
+  }
+
+  // ====================== Экран «Сегодня» ======================
+  function viewToday() {
+    var st = S.state, d = L(), day = st.day, today = st.now.date;
+    var out = [];
+
+    out.push(el('div', { 'class': 'rowBetween' }, [
+      el('div', null, [
+        el('h1', { text: d.tabToday }),
+        el('div', { 'class': 'sub', text: st.now.label + ' · итог дня в ' + st.now.dayEnd })
+      ]),
+      st.me.isTest ? confirmBtn('danger small', d.btnResetTest, 'Подтвердить сброс дня?', async function () {
+        var r = await apiCall('resetTestDay', { seedIncoming: true });
+        if (r && r.ok) {
+          showBanner('Тестовый день очищен к утреннему состоянию: создано 1 пробное поручение, ИИ-помощник снова ожидает план дня.', 'ok');
+          render();
+        } else {
+          showBanner((r && r.error) || 'Не удалось сбросить день.', 'bad'); render();
+        }
+      }) : null
+    ]));
+
+    var steps = [
+      ['input', d.stepInput], ['work', d.stepWork], ['report', d.stepReport], ['done', d.stepDone]
+    ].map(function (s) {
+      return el('div', { 'class': s[0] === day.state ? 'on' : '', text: s[1] });
+    });
+
+    out.push(el('section', { 'class': 'card lead' }, [
+      el('div', { 'class': 'rowBetween' }, [
+        el('div', { style: 'font-weight:700;font-size:16px', text: 'Здравствуйте, ' + st.me.greet }),
+        el('span', {
+          'class': 'chip ' + (st.assistant.unlocked ? 'ok' : 'warn'),
+          style: 'cursor:pointer',
+          text: st.assistant.unlocked ? ('🟢 ' + d.aiOpen + ' (' + (st.assistant.limit - st.assistant.used) + ')') : ('🔒 ' + d.aiLocked),
+          onclick: function () { navTo('#/ai'); }
+        })
+      ]),
+      el('div', { 'class': 'stepsBar' }, steps),
+      day.note ? el('div', { style: 'color:var(--red);font-size:13px;font-weight:600', text: day.note }) : null,
+      el('div', { 'class': 'grid2' }, [
+        el('button', { type: 'button', 'class': 'btn primary', text: day.state === 'input' ? '+ Внести план на день' : '+ Добавить / Поручить задачу', onclick: function () { navTo('#/plan'); } }),
+        el('button', { type: 'button', 'class': 'btn', text: '📌 Образцы формулировок', onclick: function () { navTo('#/samples'); } })
+      ])
+    ]));
+
+    var incomingStages = st.tasks.filter(function (t) { return t.mine && t.state === 'Ожидает приёмки'; });
+    if (incomingStages.length) {
+      out.push(el('h2', { text: '🔄 ' + d.stageIncoming + ' · ' + incomingStages.length }));
+      incomingStages.forEach(function (t) { out.push(renderStageAcceptanceBox(t)); });
+    }
+
+    var waitingReview = st.tasks.filter(function (t) { return t.review && !t.mine && (t.state === 'Сдана' || t.move === 'ждёт'); });
+    if (waitingReview.length) {
+      out.push(el('h2', { text: d.waitDecision + ' · ' + waitingReview.length }));
+      waitingReview.forEach(function (t) { out.push(renderTaskRow(t, true)); });
+    }
+
+    var openQs = st.questions.filter(function (q) { return q.toMe && !q.answer; });
+    if (openQs.length) {
+      out.push(el('h2', { text: 'Вопросы к вам · ' + openQs.length }));
+      openQs.forEach(function (q) { out.push(renderQuestionCard(q)); });
+    }
+
+    var todays = st.tasks.filter(function (t) { return t.mine && t.kind === 'день' && t.day === today && t.state !== 'Ожидает приёмки' && t.state !== 'Этап отклонён'; });
+    out.push(el('h2', { text: d.myToday + ' · ' + todays.length }));
+    if (todays.length) todays.forEach(function (t) { out.push(renderTaskRow(t, false)); });
+    else out.push(el('div', { 'class': 'card sub', text: 'Задач на сегодняшнюю смену пока нет. Нажмите «+ Внести план на день» или выберите готовый шаблон в «Образцах».' }));
+
+    var past = st.tasks.filter(function (t) { return t.mine && t.kind === 'день' && t.day && t.day < today && (t.state === 'В работе' || t.state === 'Переделать' || t.state === 'Не сделана'); });
+    if (past.length) {
+      out.push(el('h2', { style: 'color:var(--red)', text: d.pastOpen + ' · ' + past.length }));
+      past.forEach(function (t) { out.push(renderTaskRow(t, false)); });
+    }
+
+    var big = st.tasks.filter(function (t) { return t.mine && t.kind === 'большая' && (t.state === 'В работе' || t.state === 'Переделать'); });
+    if (big.length) {
+      out.push(el('h2', { text: d.bigTasks + ' · ' + big.length }));
+      big.forEach(function (t) { out.push(renderTaskRow(t, false)); });
+    }
+
+    return out;
+  }
+
+  function renderStageAcceptanceBox(t) {
+    var tr = taskText(t);
+    var rejectWrap = el('div', { hidden: true, style: 'display:flex;flex-direction:column;gap:8px;margin-top:6px' });
+    var rejectInput = el('textarea', { placeholder: 'Укажите причину возврата: чего не хватает в переданном результате' });
+    rejectWrap.appendChild(rejectInput);
+    rejectWrap.appendChild(el('button', {
+      type: 'button', 'class': 'btn danger full', text: 'Подтвердить возврат предыдущему исполнителю',
+      onclick: async function () {
+        var r = await apiCall('decideStage', { id: t.id, accept: false, comment: rejectInput.value });
+        if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+        showBanner('Этап отклонён и возвращён предыдущему исполнителю на доработку.', 'warn');
+        render();
+      }
+    }));
+
+    return el('div', { 'class': 'card warn' }, [
+      el('div', { 'class': 'rowBetween' }, [
+        el('div', { style: 'display:flex;gap:6px;align-items:center' }, [
+          t.tag ? el('span', { 'class': 'tagBadge', text: t.tag }) : null,
+          el('span', { 'class': 'sub mono', text: t.id })
+        ]),
+        el('span', { 'class': 'chip warn', text: 'Входящий этап от: ' + t.posterName })
+      ]),
+      el('div', { style: 'font-weight:700;font-size:15px', text: tr.title }),
+      kv('Основание / переданный результат предыдущего этапа', t.basis),
+      kv('Где размещён переданный материал', t.where),
+      kv('Ожидаемый результат вашего этапа (срок ' + whenText(t.deadline) + ')', tr.result),
+      el('div', { 'class': 'grid2' }, [
+        el('button', {
+          type: 'button', 'class': 'btn ok', text: L().btnAcceptStage,
+          onclick: async function () {
+            var r = await apiCall('decideStage', { id: t.id, accept: true, comment: '' });
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+            showBanner('Этап принят в работу: ' + t.id, 'ok');
+            render();
+          }
+        }),
+        el('button', {
+          type: 'button', 'class': 'btn danger', text: L().btnRejectStage,
+          onclick: function () { rejectWrap.hidden = !rejectWrap.hidden; }
+        })
+      ]),
+      rejectWrap
+    ]);
+  }
+
+  function renderQuestionCard(q) {
+    var ans = el('input', { type: 'text', placeholder: 'Напишите ответ по существу' });
+    return el('div', { 'class': 'card' }, [
+      el('div', { 'class': 'sub', text: 'Вопрос по задаче ' + q.task + ' · от ' + q.fromName }),
+      el('div', { style: 'font-weight:600', text: q.text }),
+      ans,
+      el('div', { 'class': 'grid2' }, [
+        el('button', {
+          type: 'button', 'class': 'btn primary', text: 'Ответить',
+          onclick: async function () {
+            var r = await apiCall('answerQuestion', { qid: q.id, text: ans.value });
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+            showBanner('Ответ отправлен.', 'ok'); render();
+          }
+        }),
+        el('button', { type: 'button', 'class': 'btn', text: 'Открыть задачу', onclick: function () { navTo('#/task/' + q.task); } })
+      ])
+    ]);
+  }
+
+  // ====================== Экран «📌 Образцы формулировок» ======================
+  function applySampleToPlan(sample, forAssign) {
+    var st = S.state;
+    var defaultTarget = st.me.id;
+    if (forAssign) {
+      var other = st.people.find(function (p) { return p.id !== st.me.id && p.canAssign; });
+      if (other) defaultTarget = other.id;
+    }
+    S.planMode = 'form';
+    S.planForm = {
+      to: defaultTarget,
+      tag: sample.tag,
+      title: sample.title,
+      result: sample.result,
+      where: sample.where,
+      who: sample.who,
+      date: st.now.date,
+      time: sample.time,
+      sendTg: true
+    };
+    navTo('#/plan');
+  }
+
+  function viewSamples() {
+    var canAssignOthers = S.state.people.some(function (p) { return p.id !== S.state.me.id && p.canAssign; });
+    var out = [
+      el('div', { 'class': 'rowBetween' }, [
+        el('div', null, [
+          el('h1', { text: 'Образцы формулировок задач' }),
+          el('div', { 'class': 'sub', text: 'Эталон филиала ОЭС: отличие процесса работы от предъявляемого результата' })
+        ]),
+        el('button', { type: 'button', 'class': 'btn primary small', text: '+ К форме задачи', onclick: function () { navTo('#/plan'); } })
+      ]),
+
+      el('h2', { style: 'color:var(--ok)', text: '✅ Принимаются системой (5 готовых шаблонов — нажмите, чтобы заполнить)' })
+    ];
+
+    SAMPLES_GOOD.forEach(function (s) {
+      out.push(el('div', { 'class': 'card' }, [
+        el('div', { 'class': 'rowBetween' }, [
+          el('span', { style: 'font-weight:700;color:var(--ok)', text: s.area }),
+          el('span', { 'class': 'tagBadge', text: s.tag })
+        ]),
+        el('div', { style: 'font-weight:700', text: s.title }),
+        kv('Предъявляемый результат', s.result),
+        kv('Место размещения', s.where),
+        kv('Получатель / следующий этап · Срок', s.who + ' · до ' + s.time),
+        el('div', { 'class': canAssignOthers ? 'grid2' : '' }, [
+          el('button', {
+            type: 'button', 'class': 'btn primary small full',
+            text: 'Взять себе в план дня',
+            onclick: function () { applySampleToPlan(s, false); }
+          }),
+          canAssignOthers ? el('button', {
+            type: 'button', 'class': 'btn tg small full',
+            text: '✈️ Поручить сотруднику → в Telegram',
+            onclick: function () { applySampleToPlan(s, true); }
+          }) : null
+        ])
+      ]));
+    });
+
+    out.push(el('h2', { style: 'color:var(--red)', text: '❌ Не принимаются системой (ошибочные формулировки процесса)' }));
+    SAMPLES_BAD.forEach(function (b) {
+      out.push(el('div', { 'class': 'card alarm' }, [
+        el('div', { style: 'font-weight:700;color:var(--red)', text: b.area }),
+        el('div', { style: 'font-style:italic', text: '«' + b.bad + '»' }),
+        el('div', { 'class': 'sub', text: 'Причина отклонения: ' + b.why })
+      ]));
+    });
+
+    return out;
+  }
+
+  // ====================== Экран «+ План / Поручить» + Задачник Telegram ======================
+  function viewPlan() {
+    var st = S.state;
+    if (!S.planForm.to) S.planForm.to = st.me.id;
+    if (!S.planForm.date) S.planForm.date = st.now.date;
+
+    var assignable = st.people.filter(function (p) { return p.canAssign; });
+    var out = [
+      el('div', { 'class': 'rowBetween' }, [
+        el('h1', { text: assignable.length > 1 ? 'План на смену / Поручить задачу' : 'Внести задачу в план на смену' }),
+        el('button', { type: 'button', 'class': 'btn small', text: '📌 Открыть образцы', onclick: function () { navTo('#/samples'); } })
+      ])
+    ];
+
+    if (S.lastTgDeliveries && S.lastTgDeliveries.length) {
+      S.lastTgDeliveries.forEach(function (d) {
+        out.push(el('div', { 'class': 'card lead' }, [
+          el('div', { style: 'font-weight:700;color:var(--ok)', text: d.botSent ? ('✅ Задача ' + d.id + ' создана и автоматически доставлена в Telegram (' + d.toName + ')') : ('✅ Задача ' + d.id + ' создана (' + d.toName + ') — отправьте карточку в Telegram одним нажатием') }),
+          el('div', { 'class': 'grid2' }, [
+            el('a', { 'class': 'btn tg', href: d.shareUrl, target: '_blank', rel: 'noopener', text: '✈️ Отправить карточку в Telegram' }),
+            el('button', {
+              type: 'button', 'class': 'btn', text: '📋 Скопировать текст задачи',
+              onclick: function () {
+                if (navigator.clipboard) navigator.clipboard.writeText(d.text + '\n' + d.url);
+                showBanner('Текст карточки скопирован в буфер обмена.', 'ok'); render();
+              }
+            })
+          ])
+        ]));
+      });
+    }
+
+    // Выбор исполнителя + галочка Telegram
+    var selTo = el('select', {
+      onchange: function () { S.planForm.to = selTo.value; render(); }
+    }, assignable.map(function (p) {
+      var opt = el('option', {
+        value: p.id,
+        text: (p.id === st.me.id ? 'Себе в план: ' : 'Поручить → ') + p.fio + (p.post ? ' (' + p.post + ')' : '') + (p.hasTg ? ' · ✈️ TG подключён' : '')
+      });
+      if (p.id === S.planForm.to) opt.selected = true;
+      return opt;
+    }));
+
+    var chkTg = el('input', {
+      type: 'checkbox', checked: S.planForm.sendTg,
+       style: 'width:18px;height:18px',
+      onchange: function () { S.planForm.sendTg = chkTg.checked; }
+    });
+
+    out.push(el('div', { 'class': 'card' }, [
+      assignable.length > 1 ? el('label', { 'class': 'fld' }, ['Исполнитель задачи', selTo]) : null,
+      el('label', { style: 'display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;cursor:pointer' }, [
+        chkTg, '✈️ Сформировать карточку для Telegram (и автоматически отправить через бота, если он привязан)'
+      ]),
+      el('div', { 'class': 'segTabs', style: 'grid-template-columns:1fr 1fr' }, [
+        el('button', { type: 'button', 'class': S.planMode === 'form' ? 'on' : '', text: 'По образцу / Форма стандарта', onclick: function () { S.planMode = 'form'; render(); } }),
+        el('button', { type: 'button', 'class': S.planMode === 'ai' ? 'on' : '', text: '✨ Свободным текстом через ИИ', onclick: function () { S.planMode = 'ai'; render(); } })
+      ])
+    ]));
+
+    if (S.planMode === 'form') {
+      // Быстрая полоса подстановки образца
+      var quickBar = el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' });
+      SAMPLES_GOOD.forEach(function (s, idx) {
+        quickBar.appendChild(el('button', {
+          type: 'button', 'class': 'btn small',
+          text: 'Образец ' + (idx + 1) + ': ' + s.tag,
+          onclick: function () {
+            S.planForm.tag = s.tag; S.planForm.title = s.title;
+            S.planForm.result = s.result; S.planForm.where = s.where;
+            S.planForm.who = s.who; S.planForm.time = s.time;
+            render();
+          }
+        }));
+      });
+
+      var fTag = el('input', { type: 'text', value: S.planForm.tag, placeholder: 'Например: КС-201.2, СЗ-2238, 01UGA AK.TB0003-ST02', oninput: function () { S.planForm.tag = fTag.value; } });
+      var fTitle = el('input', { type: 'text', value: S.planForm.title, placeholder: 'Что конкретно сделать', oninput: function () { S.planForm.title = fTitle.value; } });
+      var fRes = el('textarea', { value: S.planForm.result, placeholder: 'Какой документ, реестр, акт или физический объём должен быть предъявлен', oninput: function () { S.planForm.result = fRes.value; } });
+      fRes.value = S.planForm.result;
+      var fWhere = el('input', { type: 'text', value: S.planForm.where, placeholder: 'Папка сервера, Google Диск, реестр, база', oninput: function () { S.planForm.where = fWhere.value; } });
+      var fWho = el('input', { type: 'text', value: S.planForm.who, placeholder: 'Кому передаётся результат / кто применит', oninput: function () { S.planForm.who = fWho.value; } });
+      var fDate = el('input', { type: 'date', value: S.planForm.date, min: st.now.date, onchange: function () { S.planForm.date = fDate.value; } });
+      var fTime = el('input', { type: 'time', value: S.planForm.time, onchange: function () { S.planForm.time = fTime.value; } });
+
+      var isAssign = S.planForm.to !== st.me.id;
+      out.push(el('div', { 'class': 'card' }, [
+        el('div', { 'class': 'sub', text: 'Нажмите на образец для быстрого заполнения или впишите данные:' }),
+        quickBar,
+        el('label', { 'class': 'fld' }, ['Тег объекта (КС / СЗ / Шифр РД — для сквозной цепочки)', fTag]),
+        el('label', { 'class': 'fld' }, ['Название задачи — обязательно', fTitle]),
+        el('label', { 'class': 'fld' }, ['Предъявляемый результат (что именно должно быть готово) — обязательно', fRes]),
+        el('label', { 'class': 'fld' }, ['Место размещения результата (папка / реестр / система) — обязательно', fWhere]),
+        el('label', { 'class': 'fld' }, ['Получатель результата / следующий этап — обязательно', fWho]),
+        el('div', { 'class': 'grid2' }, [
+          el('label', { 'class': 'fld' }, ['Дата срока', fDate]),
+          el('label', { 'class': 'fld' }, ['Час срока', fTime])
+        ]),
+        el('button', {
+          type: 'button', 'class': 'btn primary full',
+          text: isAssign ? '✈️ Поручить задачу сотруднику' : '✓ Сохранить задачу в план дня',
+          onclick: async function () {
+            S.lastTgDeliveries = null;
+            var r = await apiCall('createTasks', {
+              sendTg: S.planForm.sendTg,
+              items: [{
+                to: S.planForm.to,
+                tag: S.planForm.tag,
+                title: S.planForm.title,
+                result: S.planForm.result,
+                where: S.planForm.where,
+                who: S.planForm.who,
+                date: S.planForm.date,
+                time: S.planForm.time
+              }]
+            });
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Задача не прошла проверку стандарта.', 'bad'); render(); return; }
+            S.planForm.title = ''; S.planForm.result = '';
+            if (r.tg && r.tg.length) {
+              S.lastTgDeliveries = r.tg;
+              showBanner('Задача ' + r.created.join(', ') + ' поставлена.', 'ok');
+              render();
+            } else {
+              showBanner('Задача ' + r.created.join(', ') + ' записана в план.', 'ok');
+              navTo('#/today', true);
+            }
+          }
+        })
+      ]));
+    } else {
+      var rawBox = el('textarea', {
+        rows: 4,
+        placeholder: 'Опишите одну или сразу несколько задач своими словами (например: «До 15:00 исправить справку по КС-201.2 в папке ПТО для Гурчунова, до 17:30 сверить УЛ в СЗ-2238 на Google Диске для Соколовского»)...',
+        oninput: function () { S.aiRawText = rawBox.value; }
+      });
+      rawBox.value = S.aiRawText;
+
+      out.push(el('div', { 'class': 'card' }, [
+        el('div', { 'class': 'sub', text: 'ИИ сам разделит ваш текст на карточки по стандарту результата, переведёт на 3 языка и не пропустит формулировки процесса («анализирую РД»).' }),
+        rawBox,
+        el('button', {
+          type: 'button', 'class': 'btn primary full', text: '✨ Разобрать и проверить по стандарту через ИИ',
+          onclick: async function () {
+            var r = await apiCall('parsePlan', { text: S.aiRawText, targetId: S.planForm.to, tag: S.planForm.tag });
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка разбора.', 'bad'); render(); return; }
+            S.aiDrafts = r.items;
+            S.banner = null;
+            render();
+          }
+        })
+      ]));
+
+      if (S.aiDrafts && S.aiDrafts.length) {
+        var allValid = S.aiDrafts.every(function (d) { return d.passed; });
+        S.aiDrafts.forEach(function (d, idx) {
+          out.push(el('div', { 'class': 'card ' + (d.passed ? 'lead' : 'alarm') }, [
+            el('div', { 'class': 'rowBetween' }, [
+              el('span', { 'class': 'chip ' + (d.passed ? 'ok' : 'red'), text: d.passed ? ('Задача ' + (idx + 1) + ' соответствует стандарту') : ('Задача ' + (idx + 1) + ' отклонена фильтром стандарта') }),
+              d.tag ? el('span', { 'class': 'tagBadge', text: d.tag }) : null
+            ]),
+            !d.passed ? el('div', { style: 'color:var(--red);font-weight:600;font-size:13px', text: d.issue }) : null,
+            kv('Название', d.title),
+            kv('Предъявляемый результат', d.result),
+            kv('Место размещения', d.where),
+            kv('Получатель · Срок', (d.who || '—') + ' · сегодня до ' + d.time),
+            !d.passed ? el('button', {
+              type: 'button', 'class': 'btn small', text: 'Дополнить поля вручную в форме',
+              onclick: function () {
+                S.planMode = 'form';
+                S.planForm.tag = d.tag || ''; S.planForm.title = d.title || '';
+                S.planForm.result = d.result || ''; S.planForm.where = d.where || '';
+                S.planForm.who = d.who || ''; S.planForm.time = d.time || '17:00';
+                render();
+              }
+            }) : null
+          ]));
+        });
+
+        if (allValid) {
+          out.push(el('button', {
+            type: 'button', 'class': 'btn ok full',
+            text: '✓ Подтвердить и отправить в работу (' + S.aiDrafts.length + ')',
+            onclick: async function () {
+              var payloadItems = S.aiDrafts.map(function (d) {
+                return {
+                  to: S.planForm.to, tag: d.tag, title: d.title, result: d.result,
+                  where: d.where, who: d.who, date: S.state.now.date, time: d.time, tr: d.tr
+                };
+              });
+              var r = await apiCall('createTasks', { sendTg: S.planForm.sendTg, items: payloadItems });
+              if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка сохранения.', 'bad'); render(); return; }
+              S.aiDrafts = null; S.aiRawText = '';
+              if (r.tg && r.tg.length) {
+                S.lastTgDeliveries = r.tg;
+                showBanner('Задачи поставлены (' + r.created.join(', ') + ').', 'ok');
+                render();
+              } else {
+                showBanner('План на день сохранён (' + r.created.join(', ') + '). Рабочий ИИ-помощник открыт.', 'ok');
+                navTo('#/today', true);
+              }
+            }
+          }));
+        }
+      }
+    }
+
+    return out;
+  }
+
+  // ====================== Карточка задачи + Напоминание в TG + Цепочка этапов ======================
+  function viewTask(id) {
+    var st = S.state;
+    var t = st.tasks.find(function (x) { return x.id === id; });
+    if (!t) return [el('button', { 'class': 'backBtn', text: '‹ Назад', onclick: function () { navTo('#/today'); } }), el('div', { 'class': 'card', text: 'Задача не найдена.' })];
+
+    if (!S.taskDetails[id]) loadTaskDetail(id);
+    var det = S.taskDetails[id] || { history: [], chain: [] };
+    var tr = taskText(t);
+    var c = statusChip(t);
+    var canWork = t.mine && (t.state === 'В работе' || t.state === 'Переделать' || t.state === 'Не сделана') && t.move !== 'ждёт';
+    var canRemind = st.me.role === 'админ' || st.me.isBoss || t.poster === st.me.id;
+
+    var out = [
+      el('button', { type: 'button', 'class': 'backBtn', text: '‹ К списку', onclick: function () { history.length > 1 ? history.back() : navTo('#/today'); } }),
+      el('div', { 'class': 'rowBetween' }, [
+        el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, [
+          t.tag ? el('span', { 'class': 'tagBadge', text: t.tag }) : null,
+          el('span', { 'class': 'sub mono', text: t.id + ' · ' + (t.kind === 'большая' ? 'большая задача' : 'задача на день') })
+        ]),
+        el('span', { 'class': 'chip ' + c[1], text: c[0] })
+      ]),
+      el('h1', { text: tr.title }),
+      S.lang !== 'ru' && t.title !== tr.title ? el('div', { 'class': 'sub', text: 'RU: ' + t.title }) : null
+    ];
+
+    if (t.state === 'Ожидает приёмки' && (t.mine || st.me.role === 'админ')) {
+      out.push(renderStageAcceptanceBox(t));
+    }
+
+    if (t.state === 'Переделать' && t.fix) {
+      out.push(el('div', { 'class': 'banner bad', text: 'Возвращено на доработку: ' + t.fix }));
+    }
+
+    out.push(el('div', { 'class': 'card' }, [
+      el('div', { 'class': 'grid2' }, [
+        kv('Исполнитель', t.executorName),
+        kv('Поставил · Срок', t.posterName + ' · до ' + whenText(t.deadline))
+      ]),
+      kv('Основание', t.basis),
+      kv('Предъявляемый результат', tr.result),
+      kv('Место размещения результата', t.where),
+      kv('Получатель / следующий этап', t.who),
+      t.tgReminded ? kv('Последняя отправка в Telegram', whenText(t.tgReminded)) : null
+    ]));
+
+    // Блок напоминания / отправки задачи в Telegram
+    if (canRemind) {
+      var tgShareBox = el('div', { hidden: true, 'class': 'card lead' });
+      out.push(el('div', { 'class': 'grid2' }, [
+        el('button', {
+          type: 'button', 'class': 'btn tg', text: L().btnRemindTg,
+          onclick: async function () {
+            var r = await apiCall('remindTelegram', { id: t.id });
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+            tgShareBox.innerHTML = '';
+            tgShareBox.hidden = false;
+            tgShareBox.appendChild(el('div', {
+              style: 'font-weight:700;color:var(--ok)',
+              text: r.botSent ? ('✅ Напоминание автоматически доставлено ботом сотруднику: ' + r.toName) : ('Карточка напоминания сформирована для отправки в Telegram (' + r.toName + '):')
+            }));
+            tgShareBox.appendChild(el('div', { 'class': 'grid2' }, [
+              el('a', { 'class': 'btn tg small', href: r.shareUrl, target: '_blank', rel: 'noopener', text: '✈️ Открыть в Telegram и отправить' }),
+              el('button', {
+                type: 'button', 'class': 'btn small', text: '📋 Скопировать текст',
+                onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(r.text + '\n' + r.url); showBanner('Скопировано.', 'ok'); render(); }
+              })
+            ]));
+          }
+        }),
+        el('button', { type: 'button', 'class': 'btn', text: '❓ Задать вопрос по задаче', onclick: function () { navTo('#/ask/' + t.id); } })
+      ]));
+      out.push(tgShareBox);
+    }
+
+    if (t.submitted) {
+      out.push(el('div', { 'class': 'card' }, [
+        el('div', { 'class': 'sub', text: 'Предъявлено исполнителем · ' + whenText(t.submitted) }),
+        kv('Чем подтверждено выполнение', t.proof),
+        kv('Где находится', t.place),
+        kv('Сверка диспетчера', t.check)
+      ]));
+    }
+
+    // Действия исполнителя
+    if (canWork) {
+      out.push(el('div', { 'class': 'grid2' }, [
+        el('button', { type: 'button', 'class': 'btn primary', text: L().btnSubmit, onclick: function () { navTo('#/submit/' + t.id); } }),
+        el('button', { type: 'button', 'class': 'btn', text: 'Запросить перенос срока', onclick: function () { navTo('#/move/' + t.id); } })
+      ]));
+    }
+
+    // Действия проверяющего руководителя
+    if (t.review && (t.state === 'Сдана' || t.state === 'Выполнено')) {
+      var redoArea = el('div', { hidden: true, style: 'display:flex;flex-direction:column;gap:8px' });
+      var redoTxt = el('textarea', { placeholder: 'Укажите, что именно необходимо переделать' });
+      redoArea.appendChild(redoTxt);
+      redoArea.appendChild(el('button', {
+        type: 'button', 'class': 'btn danger full', text: 'Вернуть на доработку',
+        onclick: async function () {
+          var r = await apiCall('reviewTask', { id: t.id, accept: false, comment: redoTxt.value });
+          if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+          showBanner('Задача возвращена исполнителю на доработку.', 'warn'); render();
+        }
+      }));
+
+      out.push(el('div', { 'class': 'card lead' }, [
+        el('div', { style: 'font-weight:700', text: 'Приёмка результата руководителем' }),
+        el('div', { 'class': 'grid2' }, [
+          el('button', {
+            type: 'button', 'class': 'btn ok', text: '✓ Принять результат',
+            onclick: async function () {
+              var r = await apiCall('reviewTask', { id: t.id, accept: true, comment: '' });
+              if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+              showBanner('Результат принят, задача закрыта.', 'ok'); render();
+            }
+          }),
+          el('button', { type: 'button', 'class': 'btn danger', text: 'Вернуть на переделку', onclick: function () { redoArea.hidden = !redoArea.hidden; } })
+        ]),
+        redoArea
+      ]));
+    }
+
+    if (t.review && t.move === 'ждёт') {
+      out.push(el('div', { 'class': 'card warn' }, [
+        el('div', { style: 'font-weight:700', text: 'Запрос на перенос срока: до ' + whenText(t.moveTo) }),
+        kv('Причина исполнителя', t.moveReason),
+        el('div', { 'class': 'grid2' }, [
+          el('button', {
+            type: 'button', 'class': 'btn ok', text: 'Согласовать перенос',
+            onclick: async function () {
+              var r = await apiCall('decideMove', { id: t.id, approve: true });
+              if (r && r.ok) { showBanner('Перенос согласован.', 'ok'); render(); }
+            }
+          }),
+          el('button', {
+            type: 'button', 'class': 'btn danger', text: 'Отклонить перенос',
+            onclick: async function () {
+              var r = await apiCall('decideMove', { id: t.id, approve: false });
+              if (r && r.ok) { showBanner('Перенос отклонён.', 'warn'); render(); }
+            }
+          })
+        ])
+      ]));
+    }
+
+    // Сквозная цепочка этапов по этой задаче / тегу
+    if (det.chain && det.chain.length > 1) {
+      out.push(el('h2', { text: '🔗 Маршрут этапов цепочки · ' + det.chain.length }));
+      var chainBox = el('div', { 'class': 'card' });
+      det.chain.forEach(function (step, idx) {
+        chainBox.appendChild(el('div', {
+          style: 'padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:' + (step.id === t.id ? 'var(--blue-bg)' : 'var(--bg)'),
+          'class': 'rowBetween'
+        }, [
+          el('div', null, [
+            el('div', { style: 'font-weight:700;font-size:13px', text: 'Этап ' + (idx + 1) + ' (' + step.id + ') — ' + step.executorName }),
+            el('div', { 'class': 'sub', text: step.title })
+          ]),
+          el('span', { 'class': 'chip grey', text: step.state })
+        ]));
+      });
+      out.push(chainBox);
+    }
+
+    if (det.history && det.history.length) {
+      out.push(el('h2', { text: 'История событий' }));
+      out.push(el('div', { 'class': 'card sub' }, det.history.map(function (h) {
+        return el('div', { text: whenText(h.time) + ' — ' + h.what + (h.details ? ': ' + h.details : '') + ' (' + h.who + ')' });
+      })));
+    }
+
+    return out;
+  }
+
+  // ====================== Сдать результат + Передать на следующий этап ======================
+  function viewSubmit(id) {
+    var st = S.state;
+    var t = st.tasks.find(function (x) { return x.id === id; });
+    if (!t) return [el('div', { 'class': 'card', text: 'Задача не найдена.' })];
+
+    var inProof = el('textarea', { placeholder: 'Какой именно документ, акт, реестр или физический объём выполнен' });
+    var inPlace = el('input', { type: 'text', value: t.where || '', placeholder: 'Точный путь к папке сервера, Google Диску или строка реестра' });
+
+    var useNext = false;
+    var nextWrap = el('div', { hidden: true, style: 'display:flex;flex-direction:column;gap:10px;padding-top:8px;border-top:1px solid var(--line)' });
+    var otherPeople = st.people.filter(function (p) { return p.id !== st.me.id; });
+    var selNextTo = el('select', null, [el('option', { value: '', text: '— выберите получателя следующего этапа —' })].concat(
+      otherPeople.map(function (p) { return el('option', { value: p.id, text: p.fio + (p.post ? ' (' + p.post + ')' : '') }); })
+    ));
+    var inNextTitle = el('input', { type: 'text', placeholder: 'Например: Проверить и подписать справку по ' + (t.tag || t.id) });
+    var inNextRes = el('input', { type: 'text', placeholder: 'Ожидаемый выход следующего этапа (например: Подписанный PDF-скан)' });
+    var inNextDate = el('input', { type: 'date', value: st.now.date, min: st.now.date });
+    var inNextTime = el('input', { type: 'time', value: '18:00' });
+
+    nextWrap.appendChild(el('div', { 'class': 'banner info', text: 'У выбранного сотрудника появится входящий этап с кнопками «Принять этап в работу» или «Не принять — вернуть с замечанием».' }));
+    nextWrap.appendChild(el('label', { 'class': 'fld' }, ['Кому передать следующий этап — обязательно', selNextTo]));
+    nextWrap.appendChild(el('label', { 'class': 'fld' }, ['Что требуется сделать на следующем этапе', inNextTitle]));
+    nextWrap.appendChild(el('label', { 'class': 'fld' }, ['Ожидаемый результат следующего этапа', inNextRes]));
+    nextWrap.appendChild(el('div', { 'class': 'grid2' }, [
+      el('label', { 'class': 'fld' }, ['Дата срока этапа', inNextDate]),
+      el('label', { 'class': 'fld' }, ['Час срока этапа', inNextTime])
+    ]));
+
+    var chkRelay = el('input', {
+      type: 'checkbox', style: 'width:18px;height:18px',
+      onchange: function () { useNext = chkRelay.checked; nextWrap.hidden = !useNext; }
+    });
+
+    var decisionBox = el('div', { hidden: true, 'class': 'card warn' });
+    var lastMismatch = '';
+
+    async function doSubmit(force) {
+      var nextStage = null;
+      if (useNext) {
+        if (!selNextTo.value) { showBanner('Выберите получателя следующего этапа.', 'bad'); render(); return; }
+        nextStage = {
+          to: selNextTo.value,
+          title: inNextTitle.value,
+          result: inNextRes.value,
+          where: inPlace.value,
+          date: inNextDate.value,
+          time: inNextTime.value
+        };
+      }
+      var r = await apiCall('submitTask', {
+        id: t.id,
+        proof: inProof.value,
+        place: inPlace.value,
+        forceNote: force ? lastMismatch : '',
+        nextStage: nextStage
+      });
+      if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка сдачи.', 'bad'); render(); return; }
+      if (r.decision) {
+        lastMismatch = r.note || '';
+        decisionBox.innerHTML = '';
+        decisionBox.hidden = false;
+        decisionBox.appendChild(el('div', { style: 'font-weight:700;color:var(--red)', text: 'Сверка диспетчера: предъявленное расходится с ожидаемым результатом (' + r.checks + ' из ' + r.checksMax + ')' }));
+        decisionBox.appendChild(el('div', { text: lastMismatch }));
+        decisionBox.appendChild(el('div', { 'class': 'grid2' }, [
+          el('button', { type: 'button', 'class': 'btn', text: 'Оформить перенос срока', onclick: function () { navTo('#/move/' + t.id); } }),
+          el('button', { type: 'button', 'class': 'btn danger', text: 'Сдать как есть на решение руководителя', onclick: function () { doSubmit(true); } })
+        ]));
+        return;
+      }
+      showBanner(r.nextTaskId ? ('Этап сдан и направлен на приёмку (' + r.nextTaskId + ').') : ('Задача ' + t.id + ' сдана.'), 'ok');
+      navTo('#/today', true);
+    }
+
+    return [
+      el('button', { type: 'button', 'class': 'backBtn', text: '‹ К задаче', onclick: function () { navTo('#/task/' + t.id); } }),
+      el('h1', { text: 'Сдача результата задачи ' + t.id }),
+      el('div', { 'class': 'card' }, [
+        el('div', { style: 'font-weight:700', text: t.title }),
+        kv('Ожидаемый результат по стандарту', t.result),
+        kv('Ожидаемое место размещения', t.where)
+      ]),
+      el('div', { 'class': 'card' }, [
+        el('label', { 'class': 'fld' }, ['1. Чем подтверждено выполнение — обязательно', inProof]),
+        el('label', { 'class': 'fld' }, ['2. Где находится готовый результат — обязательно', inPlace]),
+        otherPeople.length ? el('label', { style: 'display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;cursor:pointer;padding-top:4px' }, [
+          chkRelay, '🔄 Сразу передать на следующий этап другому сотруднику / отделу'
+        ]) : null,
+        nextWrap,
+        decisionBox,
+        el('button', { type: 'button', 'class': 'btn primary full', text: '✓ Проверить через ИИ и сдать', onclick: function () { doSubmit(false); } })
+      ])
+    ];
+  }
+
+  function viewMove(id) {
+    var st = S.state;
+    var t = st.tasks.find(function (x) { return x.id === id; });
+    if (!t) return [el('div', { 'class': 'card', text: 'Задача не найдена.' })];
+    var inDate = el('input', { type: 'date', value: st.now.date, min: st.now.date });
+    var inTime = el('input', { type: 'time', value: '18:00' });
+    var inReason = el('textarea', { placeholder: 'Объективная причина переноса срока' });
+    return [
+      el('button', { type: 'button', 'class': 'backBtn', text: '‹ К задаче', onclick: function () { navTo('#/task/' + t.id); } }),
+      el('h1', { text: 'Запрос переноса срока · ' + t.id }),
+      el('div', { 'class': 'card' }, [
+        el('div', { style: 'font-weight:700', text: t.title }),
+        el('div', { 'class': 'grid2' }, [
+          el('label', { 'class': 'fld' }, ['Новая дата', inDate]),
+          el('label', { 'class': 'fld' }, ['Новый час', inTime])
+        ]),
+        el('label', { 'class': 'fld' }, ['Причина переноса — обязательно', inReason]),
+        el('button', {
+          type: 'button', 'class': 'btn primary full', text: 'Отправить перенос на согласование',
+          onclick: async function () {
+            var r = await apiCall('postponeTask', { id: t.id, date: inDate.value, time: inTime.value, reason: inReason.value });
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+            showBanner('Запрос на перенос отправлен руководителю.', 'ok');
+            navTo('#/task/' + t.id, true);
+          }
+        })
+      ])
+    ];
+  }
+
+  function viewAsk(id) {
+    var st = S.state;
+    var t = st.tasks.find(function (x) { return x.id === id; });
+    if (!t) return [el('div', { 'class': 'card', text: 'Задача не найдена.' })];
+    var selTo = el('select', null, st.people.map(function (p) {
+      var o = el('option', { value: p.id, text: p.fio + (p.post ? ' (' + p.post + ')' : '') });
+      if (p.id === t.poster) o.selected = true;
+      return o;
+    }));
+    var inQ = el('textarea', { placeholder: 'Суть вопроса по задаче' });
+    return [
+      el('button', { type: 'button', 'class': 'backBtn', text: '‹ К задаче', onclick: function () { navTo('#/task/' + t.id); } }),
+      el('h1', { text: 'Вопрос по задаче ' + t.id }),
+      el('div', { 'class': 'card' }, [
+        el('label', { 'class': 'fld' }, ['Кому адресован вопрос', selTo]),
+        el('label', { 'class': 'fld' }, ['Текст вопроса', inQ]),
+        el('button', {
+          type: 'button', 'class': 'btn primary full', text: 'Отправить вопрос',
+          onclick: async function () {
+            var r = await apiCall('askQuestion', { id: t.id, to: selTo.value, text: inQ.value });
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+            showBanner('Вопрос отправлен.', 'ok');
+            navTo('#/task/' + t.id, true);
+          }
+        })
+      ])
+    ];
+  }
+
+  // ====================== Пульт руководителя и Сквозные цепочки ======================
+  function viewChains() {
+    var st = S.state;
+    var activeStaff = (st.staff || []).filter(function (p) { return p.active; });
+    var inToday = activeStaff.filter(function (p) { return p.seen && p.seen.slice(0, 10) === st.now.date; }).length;
+    var withPlan = activeStaff.filter(function (p) { return p.dayTotal > 0 || p.day === 'done'; }).length;
+    var stageHolds = st.tasks.filter(function (t) { return t.state === 'Ожидает приёмки'; }).length;
+    var nowStamp = st.now.date + ' ' + st.now.time;
+    var overdueTasks = st.tasks.filter(function (t) { return (t.state === 'В работе' || t.state === 'Переделать' || t.state === 'Не сделана') && t.deadline && t.deadline < nowStamp; });
+
+    // Группируем задачи по тегу объекта (КС / СЗ / Шифр РД)
+    var byTag = {};
+    st.tasks.forEach(function (t) {
+      var k = t.tag || ('Без тега (' + t.id + ')');
+      (byTag[k] || (byTag[k] = [])).push(t);
+    });
+
+    var out = [
+      el('div', { 'class': 'rowBetween' }, [
+        el('h1', { text: 'Пульт контроля и сквозные цепочки' }),
+        el('button', { type: 'button', 'class': 'btn primary small', text: '+ Поручить задачу', onclick: function () { navTo('#/plan'); } })
+      ]),
+      el('div', { 'class': 'grid4' }, [
+        el('div', { 'class': 'card' }, [el('span', { 'class': 'sub', text: 'Вошли сегодня' }), el('span', { style: 'font-size:20px;font-weight:800', text: inToday + ' / ' + activeStaff.length })]),
+        el('div', { 'class': 'card' }, [el('span', { 'class': 'sub', text: 'План зафиксирован' }), el('span', { style: 'font-size:20px;font-weight:800;color:var(--ok)', text: withPlan + ' / ' + activeStaff.length })]),
+        el('div', { 'class': 'card' }, [el('span', { 'class': 'sub', text: 'Ждут приёмки этапа' }), el('span', { style: 'font-size:20px;font-weight:800;color:var(--warn)', text: String(stageHolds) })]),
+        el('div', { 'class': 'card' }, [el('span', { 'class': 'sub', text: 'Просрочено задач' }), el('span', { style: 'font-size:20px;font-weight:800;color:' + (overdueTasks.length ? 'var(--red)' : 'var(--ok)'), text: String(overdueTasks.length) })])
+      ]),
+
+      el('h2', { text: 'Сводка по сотрудникам' }),
+      el('div', { 'class': 'card tblWrap' }, [
+        el('table', { 'class': 'cleanTbl' }, [
+          el('thead', null, [el('tr', null, [
+            el('th', { text: 'Сотрудник' }),
+            el('th', { text: 'Статус смены' }),
+            el('th', { text: 'Задач (сдано/всего)' }),
+            el('th', { text: 'Telegram' })
+          ])]),
+          el('tbody', null, activeStaff.map(function (p) {
+            var dMap = { input: ['Нет плана', 'warn'], work: ['В работе', 'blue'], report: ['Требуется отчёт', 'red'], done: ['Выполнен', 'ok'] };
+            var dc = dMap[p.day] || dMap.input;
+            return el('tr', null, [
+              el('td', { style: 'font-weight:600', text: p.fio + (p.isTest ? ' [ТЕСТ]' : '') + (p.dept ? ' · ' + p.dept : '') }),
+              el('td', null, [el('span', { 'class': 'chip ' + dc[1], text: dc[0] })]),
+              el('td', { 'class': 'mono', text: (p.dayTotal - p.dayOpen) + ' / ' + p.dayTotal + (p.stageWait ? ' (+' + p.stageWait + ' этап)' : '') }),
+              el('td', { text: p.hasTg ? ('✈️ ' + (p.tgName || 'Подключён')) : '—' })
+            ]);
+          }))
+        ])
+      ]),
+
+      el('h2', { text: 'Цепочки по объектам (КС / СЗ / Шифры РД)' })
+    ];
+
+    Object.keys(byTag).forEach(function (tag) {
+      var list = byTag[tag];
+      var card = el('div', { 'class': 'card' }, [
+        el('div', { 'class': 'rowBetween' }, [
+          el('span', { 'class': 'tagBadge', text: tag }),
+          el('span', { 'class': 'sub', text: 'Этапов / задач: ' + list.length })
+        ])
+      ]);
+      list.forEach(function (t) {
+        var c = statusChip(t);
+        card.appendChild(el('div', {
+          style: 'padding:10px;border-radius:10px;background:var(--bg);border:1px solid var(--line)',
+          'class': 'rowBetween'
+        }, [
+          el('div', { style: 'min-width:0;flex:1;cursor:pointer', onclick: function () { navTo('#/task/' + t.id); } }, [
+            el('div', { style: 'font-weight:700;font-size:14px', text: t.id + ' · ' + t.title }),
+            el('div', { 'class': 'sub', text: t.executorName + ' · до ' + whenText(t.deadline) })
+          ]),
+          el('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' }, [
+            el('span', { 'class': 'chip ' + c[1], text: c[0] }),
+            (t.state !== 'Выполнено' && t.state !== 'Результат принят') ? el('button', {
+              type: 'button', 'class': 'btn tg small', text: L().btnRemindTg,
+              onclick: async function () {
+                var r = await apiCall('remindTelegram', { id: t.id });
+                if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+                if (r.botSent) {
+                  showBanner('Напоминание отправлено в Telegram ботом (' + r.toName + ').', 'ok');
+                  render();
+                } else {
+                  window.open(r.shareUrl, '_blank', 'noopener');
+                  showBanner('Открыта отправка напоминания в Telegram для ' + r.toName + '.', 'info');
+                  render();
+                }
+              }
+            }) : null
+          ])
+        ]));
+      });
+      out.push(card);
+    });
+
+    return out;
+  }
+
+  // ====================== Рабочий ИИ-Помощник ОЭС ======================
+  function viewAi() {
+    var st = S.state;
+    if (!st.assistant.unlocked) {
+      return [
+        el('h1', { text: 'Рабочий ИИ-Помощник ОЭС' }),
+        el('div', { 'class': 'card warn', style: 'text-align:center;padding:24px 16px;align-items:center' }, [
+          el('div', { style: 'font-size:28px', text: '🔒' }),
+          el('div', { style: 'font-weight:700;font-size:16px', text: 'Доступ к ИИ-помощнику закрыт до фиксации плана смены' }),
+          el('div', { 'class': 'sub', style: 'max-width:460px', text: st.assistant.reason || 'Закройте задачи прошлых дней и внесите план на текущую смену, чтобы открыть дневной пакет рабочих запросов к ИИ.' }),
+          el('button', { type: 'button', 'class': 'btn primary', text: '+ Перейти к внесению плана на смену', onclick: function () { navTo('#/plan'); } })
+        ])
+      ];
+    }
+
+    var modes = [
+      ['check_doc', '📑 Проверка по правилам ОЭС (ИД / СЗ / F-K1)', 'Вставьте строки Приложения 1 к СЗ, проект письма или перечень форм тома ИД для проверки по стандартам филиала в НРБ...'],
+      ['translate', '🌐 Переводчик Руппура (RU ↔ EN ↔ BN)', 'Вставьте технический текст, замечание БКАЭ/АСЭ или поручение — KKS и шифры РД сохраняются без искажений...'],
+      ['draft_letter', '✉️ Проект делового письма / пояснения', 'Кратко опишите фактуру (кому, по какому шифру и договору, в чём суть просьбы или замены)...']
+    ];
+    var curMode = modes.find(function (m) { return m[0] === S.aiAssistMode; }) || modes[0];
+
+    var inp = el('textarea', {
+      rows: 5, placeholder: curMode[2],
+      oninput: function () { S.aiAssistText = inp.value; }
+    });
+    inp.value = S.aiAssistText;
+
+    return [
+      el('div', { 'class': 'rowBetween' }, [
+        el('div', null, [
+          el('h1', { text: '✨ Рабочий ИИ-Помощник ОЭС' }),
+          el('div', { 'class': 'sub', text: 'Справочник правил филиала в НРБ подключён' })
+        ]),
+        el('span', { 'class': 'chip blue', text: 'Осталось сегодня: ' + (st.assistant.limit - st.assistant.used) + ' из ' + st.assistant.limit })
+      ]),
+      el('div', { 'class': 'card' }, [
+        el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' }, modes.map(function (m) {
+          return el('button', {
+            type: 'button',
+            'class': 'btn small ' + (S.aiAssistMode === m[0] ? 'primary' : ''),
+            text: m[1],
+            onclick: function () { S.aiAssistMode = m[0]; render(); }
+          });
+        })),
+        inp,
+        el('button', {
+          type: 'button', 'class': 'btn primary full', text: 'Выполнить рабочий запрос',
+          onclick: async function () {
+            var r = await apiCall('assistantAsk', { mode: S.aiAssistMode, text: S.aiAssistText });
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка ИИ.', 'bad'); render(); return; }
+            S.aiAssistReply = r.reply;
+            st.assistant.used = r.assistantUsed;
+            S.banner = null;
+            render();
+          }
+        })
+      ]),
+      S.aiAssistReply ? el('div', { 'class': 'card lead' }, [
+        el('div', { 'class': 'rowBetween' }, [
+          el('span', { style: 'font-weight:700', text: 'Ответ ИИ-помощника' }),
+          el('button', {
+            type: 'button', 'class': 'btn small', text: 'Скопировать',
+            onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(S.aiAssistReply); showBanner('Ответ скопирован.', 'ok'); render(); }
+          })
+        ]),
+        el('div', { style: 'white-space:pre-wrap;line-height:1.5', text: S.aiAssistReply })
+      ]) : null
+    ];
+  }
+
+  // ====================== Вкладка «Люди» (Администратор) ======================
+  function viewPeople() {
+    var st = S.state;
+    var out = [
+      el('div', { 'class': 'rowBetween' }, [
+        el('h1', { text: 'Сотрудники и тестовый контур' }),
+        el('button', { type: 'button', 'class': 'btn primary small', text: '+ Добавить человека', onclick: function () { navTo('#/person/'); } })
+      ])
+    ];
+
+    if (S.lastInviteIssued) {
+      var inv = S.lastInviteIssued;
+      out.push(el('div', { 'class': 'card lead' }, [
+        el('div', { style: 'font-weight:700;color:var(--ok)', text: 'Приглашение для входа: ' + inv.fio + ' (логин: ' + inv.login + ')' }),
+        el('div', { 'class': 'sub', text: 'Код приглашения: ' + inv.inviteCode }),
+        el('input', { type: 'text', readonly: true, value: inv.inviteLink }),
+        el('div', { 'class': 'grid2' }, [
+          el('a', {
+            'class': 'btn tg small', target: '_blank', rel: 'noopener',
+            href: 'https://t.me/share/url?url=' + encodeURIComponent(inv.inviteLink) + '&text=' + encodeURIComponent('ОЭС Диспетчер — ссылка для первого входа и установки пароля (' + inv.fio + ', логин: ' + inv.login + ')'),
+            text: '✈️ Отправить ссылку в Telegram'
+          }),
+          el('button', {
+            type: 'button', 'class': 'btn small', text: 'Скопировать ссылку',
+            onclick: function () { if (navigator.clipboard) navigator.clipboard.writeText(inv.inviteLink); showBanner('Ссылка скопирована.', 'ok'); render(); }
+          })
+        ])
+      ]));
+    }
+
+    if (st.requests && st.requests.length) {
+      out.push(el('h2', { style: 'color:var(--warn)', text: 'Заявки на доступ · ' + st.requests.length }));
+      st.requests.forEach(function (rq) {
+        out.push(el('div', { 'class': 'card warn' }, [
+          el('div', { style: 'font-weight:700', text: rq.fio + ' · ' + rq.post + (rq.dept ? ' (' + rq.dept + ')' : '') }),
+          el('div', { 'class': 'sub', text: 'Логин: ' + rq.login + ' · Язык: ' + rq.lang.toUpperCase() }),
+          el('div', { 'class': 'grid2' }, [
+            el('button', {
+              type: 'button', 'class': 'btn ok small', text: 'Разрешить доступ',
+              onclick: async function () {
+                var r = await apiCall('approveRequest', { id: rq.id, approve: true, boss: st.me.id });
+                if (r && r.ok) { showBanner('Доступ открыт: ' + rq.fio, 'ok'); render(); }
+              }
+            }),
+            el('button', {
+              type: 'button', 'class': 'btn danger small', text: 'Отклонить',
+              onclick: async function () {
+                var r = await apiCall('approveRequest', { id: rq.id, approve: false });
+                if (r && r.ok) { showBanner('Заявка отклонена.', 'warn'); render(); }
+              }
+            })
+          ])
+        ]));
+      });
+    }
+
+    (st.staff || []).forEach(function (p) {
+      out.push(el('button', {
+        type: 'button', 'class': 'taskItem',
+        onclick: function () { navTo('#/person/' + p.id); }
+      }, [
+        el('div', { 'class': 'rowBetween' }, [
+          el('span', { style: 'font-weight:700', text: p.fio + (p.id === st.me.id ? ' (вы)' : '') }),
+          el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, [
+            p.isTest ? el('span', { 'class': 'chip warn', text: 'ТЕСТ (есть сброс дня)' }) : null,
+            p.hasTg ? el('span', { 'class': 'chip blue', text: '✈️ TG' }) : null,
+            el('span', { 'class': 'chip ' + (p.active ? 'ok' : 'grey'), text: p.active ? ('Логин: ' + (p.login || '—')) : 'Отключён' })
+          ])
+        ]),
+        el('div', { 'class': 'sub', text: (p.post || '—') + (p.dept ? ' · ' + p.dept : '') + (p.bossName ? ' · рук.: ' + p.bossName : '') + ' · язык: ' + (p.lang || 'ru').toUpperCase() })
+      ]));
+    });
+
+    return out;
+  }
+
+  function viewPerson(id) {
+    var st = S.state;
+    var p = id ? (st.staff || []).find(function (x) { return x.id === id; }) : null;
+    var isNew = !id;
+    if (!isNew && !p) return [el('div', { 'class': 'card', text: 'Сотрудник не найден.' })];
+
+    var fFio = el('input', { type: 'text', value: p ? p.fio : '', placeholder: 'Фамилия Имя Отчество' });
+    var fPost = el('input', { type: 'text', value: p ? p.post : '', placeholder: 'Должность' });
+    var fDept = el('input', { type: 'text', value: p ? p.dept : '', placeholder: 'Отдел' });
+    var fLogin = el('input', { type: 'text', value: p ? p.login : '', placeholder: 'Логин или почта для входа (например: test)' });
+    var fNewPw = el('input', { type: 'password', placeholder: p && p.hasPw ? 'Оставьте пустым, чтобы не менять пароль' : 'Задать пароль сразу (необязательно)' });
+    var fAbout = el('textarea', { placeholder: 'Кратко об обязанностях сотрудника' });
+    fAbout.value = p ? (p.about || '') : '';
+
+    var selLang = el('select', null, [['ru', 'Русский (RU)'], ['en', 'English (EN)'], ['bn', 'বাংলা (Бенгальский)']].map(function (o) {
+      var opt = el('option', { value: o[0], text: o[1] });
+      if ((p ? p.lang : 'ru') === o[0]) opt.selected = true;
+      return opt;
+    }));
+
+    var selBoss = el('select', null, [['', '— нет руководителя выше —']].concat(
+      st.people.filter(function (x) { return x.id !== id; }).map(function (x) { return [x.id, x.fio + ' (' + x.post + ')']; })
+    ).map(function (o) {
+      var opt = el('option', { value: o[0], text: o[1] });
+      if ((p ? p.boss : st.me.id) === o[0]) opt.selected = true;
+      return opt;
+    }));
+
+    var selRole = el('select', null, [['сотрудник', 'Сотрудник / Руководитель отдела'], ['админ', 'Администратор филиала']].map(function (o) {
+      var opt = el('option', { value: o[0], text: o[1] });
+      if ((p ? p.role : 'сотрудник') === o[0]) opt.selected = true;
+      return opt;
+    }));
+
+    var chkTest = el('input', { type: 'checkbox', checked: p ? p.isTest : false, style: 'width:18px;height:18px' });
+
+    var out = [
+      el('button', { type: 'button', 'class': 'backBtn', text: '‹ К списку людей', onclick: function () { navTo('#/people'); } }),
+      el('h1', { text: isNew ? 'Новый сотрудник' : p.fio }),
+      el('div', { 'class': 'card' }, [
+        el('label', { 'class': 'fld' }, ['ФИО — обязательно', fFio]),
+        el('label', { 'class': 'fld' }, ['Должность — обязательно', fPost]),
+        el('label', { 'class': 'fld' }, ['Подразделение', fDept]),
+        el('div', { 'class': 'grid2' }, [
+          el('label', { 'class': 'fld' }, ['Логин или почта для входа', fLogin]),
+          el('label', { 'class': 'fld' }, ['Прямая установка пароля', fNewPw])
+        ]),
+        el('div', { 'class': 'grid2' }, [
+          el('label', { 'class': 'fld' }, ['Руководитель (кто принимает задачи)', selBoss]),
+          el('label', { 'class': 'fld' }, ['Основной язык интерфейса', selLang])
+        ]),
+        el('label', { 'class': 'fld' }, ['Роль в системе', selRole]),
+        el('label', { 'class': 'fld' }, ['О работе сотрудника (контекст для ИИ)', fAbout]),
+        el('label', { style: 'display:flex;align-items:center;gap:8px;font-weight:700;font-size:13px;cursor:pointer' }, [
+          chkTest, '🔄 Тестовый профиль (включает у пользователя кнопку «Сбросить день (тест)»)'
+        ]),
+        el('button', {
+          type: 'button', 'class': 'btn primary full', text: isNew ? 'Добавить сотрудника' : 'Сохранить изменения',
+          onclick: async function () {
+            var lg = fLogin.value.trim().toLowerCase();
+            var pw = fNewPw.value;
+            if (pw && pw.length < 6) { showBanner('Пароль должен быть не короче 6 символов.', 'bad'); render(); return; }
+            if (pw && !lg) { showBanner('Чтобы задать пароль напрямую, укажите логин.', 'bad'); render(); return; }
+            var r = await apiCall('savePerson', {
+              data: {
+                id: id || '', fio: fFio.value, post: fPost.value, dept: fDept.value,
+                login: lg, pwHash: pw ? hashPassword(lg, pw) : '',
+                boss: selBoss.value, lang: selLang.value, role: selRole.value,
+                about: fAbout.value, isTest: chkTest.checked
+              }
+            });
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка сохранения.', 'bad'); render(); return; }
+            if (r.created && r.inviteLink) {
+              S.lastInviteIssued = { fio: r.fio, login: r.login, inviteCode: r.inviteCode, inviteLink: r.inviteLink };
+            }
+            showBanner('Данные сотрудника сохранены.', 'ok');
+            navTo('#/people', true);
+          }
+        })
+      ])
+    ];
+
+    if (!isNew) {
+      out.push(el('div', { 'class': 'card' }, [
+        el('div', { style: 'font-weight:700', text: 'Доступ и управление' }),
+        el('div', { 'class': 'grid2' }, [
+          el('button', {
+            type: 'button', 'class': 'btn tg', text: '✈️ Выдать ссылку-приглашение для TG',
+            onclick: async function () {
+              var r = await apiCall('issueInvite', { id: p.id });
+              if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+              S.lastInviteIssued = { fio: r.fio, login: r.login, inviteCode: r.inviteCode, inviteLink: r.inviteLink };
+              showBanner('Создана одноразовая ссылка приглашения.', 'ok');
+              navTo('#/people', true);
+            }
+          }),
+          p.isTest ? confirmBtn(' small', '🔄 Сбросить тестовый день', 'Точно сбросить?', async function () {
+            var r = await apiCall('resetTestDay', { targetId: p.id, seedIncoming: true });
+            if (r && r.ok) { showBanner('Тестовый день сотрудника сброшен.', 'ok'); render(); }
+          }) : null
+        ]),
+        p.id !== st.me.id ? confirmBtn('danger', p.active ? 'Отключить доступ сотруднику' : 'Включить сотрудника', 'Подтвердить действие?', async function () {
+          var r = await apiCall('setActive', { id: p.id, on: !p.active });
+          if (r && r.ok) { showBanner(p.active ? 'Доступ закрыт.' : 'Доступ включён.', 'ok'); navTo('#/people', true); }
+        }) : null
+      ]));
+    }
+
+    return out;
+  }
+
+  // ====================== Протоколы ======================
+  function viewPackages() {
+    var st = S.state;
+    var txtArea = el('textarea', { rows: 4, placeholder: '{ "format": "oes-tasks-1", "title": "Планёрка", "tasks": [ … ] }' });
+    var out = [
+      el('h1', { text: 'Пакеты протокольных задач' }),
+      el('div', { 'class': 'card' }, [
+        el('div', { 'class': 'sub', text: 'Вставьте JSON-файл протокола формата oes-tasks-1. При выпуске задачи автоматически отправятся исполнителям (в том числе в Telegram).' }),
+        txtArea,
+        el('button', {
+          type: 'button', 'class': 'btn primary full', text: 'Загрузить пакет протокола',
+          onclick: async function () {
+            var r = await apiCall('uploadPackage', { text: txtArea.value });
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+            showBanner('Загружен протокол ' + r.pkg + ' (задач: ' + r.total + ').', 'ok'); render();
+          }
+        })
+      ])
+    ];
+
+    (st.packages || []).forEach(function (p) {
+      out.push(el('div', { 'class': 'card' }, [
+        el('div', { 'class': 'rowBetween' }, [
+          el('span', { style: 'font-weight:700', text: p.id + ' · ' + p.title }),
+          el('span', { 'class': 'chip blue', text: p.state })
+        ]),
+        el('div', { 'class': 'sub', text: 'Всего задач: ' + p.count + (p.waiting ? (' · ожидают выпуска: ' + p.waiting + ', замечаний: ' + p.bad) : '') }),
+        p.waiting ? el('div', { 'class': 'grid2' }, [
+          el('button', {
+            type: 'button', 'class': 'btn ok small', text: 'Выпустить задачи исполнителям',
+            onclick: async function () {
+              var r = await apiCall('releasePackage', { pid: p.id });
+              if (r && r.ok) { showBanner('Выпущено задач: ' + r.released, 'ok'); render(); }
+            }
+          }),
+          confirmBtn('danger small', 'Убрать невыпущенные', 'Точно убрать?', async function () {
+            var r = await apiCall('removePackage', { pid: p.id });
+            if (r && r.ok) { showBanner('Невыпущенные задачи убраны.', 'ok'); render(); }
+          })
+        ]) : null
+      ]));
+    });
+
+    out.push(el('div', { 'class': 'card' }, [
+      el('div', { style: 'font-weight:700', text: 'Подведение итога дня' }),
+      el('div', { 'class': 'sub', text: 'Автоматически выполняется по расписанию после ' + st.now.dayEnd + '.' }),
+      confirmBtn('', 'Подвести итог дня сейчас (проверка)', 'Точно подвести итог для всех?', async function () {
+        var r = await apiCall('closeDayNow', {});
+        if (r && r.ok) { showBanner('Итог дня подведён: выполнено — ' + r.done + ', не сделано — ' + r.failed, 'ok'); render(); }
+      })
+    ]));
+
+    return out;
+  }
+
+  // ====================== Настройки, Telegram и обновление PWA ======================
+  function viewSettings() {
+    var st = S.state;
+    var inLogin = el('input', { type: 'text', value: st.me.login || '' });
+    var inPw = el('input', { type: 'password', placeholder: 'Новый пароль (от 6 символов)' });
+
+    var tgBox = el('div', { 'class': 'card' }, [
+      el('div', { 'class': 'rowBetween' }, [
+        el('span', { style: 'font-weight:700', text: '✈️ Уведомления и задачник Telegram' }),
+        el('span', { 'class': 'chip ' + (st.me.hasTg ? 'ok' : 'warn'), text: st.me.hasTg ? ('Подключён: ' + (st.me.tgName || 'да')) : 'Не привязан' })
+      ]),
+      el('div', { 'class': 'sub', text: 'После привязки бота поставленные вам задачи, входящие этапы и напоминания руководителя будут мгновенно приходить в ваш Telegram.' }),
+      el('div', { 'class': 'grid2' }, [
+        el('button', {
+          type: 'button', 'class': 'btn tg', text: st.me.hasTg ? 'Перепривязать Telegram' : 'Подключить Telegram',
+          onclick: async function () {
+            var r = await apiCall('tgLinkStart', {});
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+            S.tgLinkInfo = r;
+            render();
+          }
+        }),
+        el('button', {
+          type: 'button', 'class': 'btn', text: 'Проверить статус привязки',
+          onclick: async function () {
+            var r = await apiCall('tgLinkCheck', {});
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Бот ещё не настроен в свойствах скрипта (TG_BOT_TOKEN).', 'warn'); render(); return; }
+            showBanner(r.linked ? ('Telegram успешно подключён (' + r.tgName + ')!') : 'Нажмите Start в боте Telegram и повторите проверку.', r.linked ? 'ok' : 'info');
+            render();
+          }
+        })
+      ])
+    ]);
+
+    if (S.tgLinkInfo) {
+      if (S.tgLinkInfo.deepLink) {
+        tgBox.appendChild(el('a', { 'class': 'btn ok full', href: S.tgLinkInfo.deepLink, target: '_blank', rel: 'noopener', text: '👉 Открыть бота @' + S.tgLinkInfo.username + ' и нажать Start' }));
+      } else {
+        tgBox.appendChild(el('div', { 'class': 'banner info', text: 'Если токен TG_BOT_TOKEN уже задан в свойствах скрипта Google, отправьте вашему боту команду: /start ' + S.tgLinkInfo.code }));
+      }
+    }
+
+    if (st.me.role === 'админ') {
+      tgBox.appendChild(el('button', {
+        type: 'button', 'class': 'btn small',
+        text: 'Администратору: включить мгновенный Webhook Telegram-бота',
+        onclick: async function () {
+          var r = await apiCall('tgSetupWebhook', {});
+          showBanner(r && r.ok ? 'Webhook Telegram успешно привязан к серверу скрипта.' : ((r && r.error) || 'Ошибка настройки webhook.'), r && r.ok ? 'ok' : 'warn');
+          render();
+        }
+      }));
+    }
+
+    return [
+      el('h1', { text: 'Настройки профиля и приложения' }),
+      tgBox,
+      el('div', { 'class': 'card' }, [
+        el('div', { style: 'font-weight:700', text: 'Язык интерфейса / Language / ভাষা' }),
+        el('div', { 'class': 'segTabs' }, [['ru', 'Русский'], ['en', 'English'], ['bn', 'বাংলা']].map(function (o) {
+          return el('button', {
+            type: 'button', 'class': S.lang === o[0] ? 'on' : '', text: o[1],
+            onclick: function () { S.lang = o[0]; saveCfg({ lang: o[0], langManual: true }); apiCall('setCredentials', { lang: o[0] }); render(); }
+          });
+        }))
+      ]),
+      el('div', { 'class': 'card' }, [
+        el('div', { style: 'font-weight:700', text: 'Логин и пароль для входа' }),
+        el('label', { 'class': 'fld' }, ['Ваш логин / почта', inLogin]),
+        el('label', { 'class': 'fld' }, ['Новый пароль', inPw]),
+        el('button', {
+          type: 'button', 'class': 'btn primary', text: 'Сохранить логин / пароль',
+          onclick: async function () {
+            var lg = inLogin.value.trim().toLowerCase();
+            var pw = inPw.value;
+            if (!lg) { showBanner('Укажите логин.', 'bad'); render(); return; }
+            if (pw && pw.length < 6) { showBanner('Пароль должен быть не короче 6 символов.', 'bad'); render(); return; }
+            var r = await apiCall('setCredentials', { login: lg, pwHash: pw ? hashPassword(lg, pw) : '' });
+            if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+            showBanner('Настройки входа обновлены.', 'ok'); render();
+          }
+        })
+      ]),
+      el('div', { 'class': 'card' }, [
+        el('div', { 'class': 'sub', text: 'Версия приложения: ' + APP_VERSION + ' · Сервер: ' + (st.version || '—') }),
+        el('div', { 'class': 'grid2' }, [
+          el('button', {
+            type: 'button', 'class': 'btn', text: 'Проверить обновление программы',
+            onclick: async function () {
+              if (navigator.serviceWorker) {
+                var reg = await navigator.serviceWorker.getRegistration();
+                if (reg) await reg.update();
+              }
+              location.reload();
+            }
+          }),
+          confirmBtn('danger', 'Выйти из профиля на этом устройстве', 'Точно выйти?', async function () {
+            await apiCall('logout', {});
+            S.token = ''; S.state = null;
+            saveCfg({ token: '' });
+            render();
+          })
+        ])
+      ])
+    ];
+  }
+
+  // ====================== Инициализация, base.json и Service Worker ======================
+  $('btnLang').addEventListener('click', cycleLang);
+  $('btnRefresh').addEventListener('click', async function () {
+    if (!S.token) return;
+    S.banner = null;
+    await apiCall('boot', {});
+    render();
+  });
+  $('btnSettings').addEventListener('click', function () { navTo('#/settings'); });
+
+  async function initApp() {
+    parseRoute();
+    if (!window.__oesBase && !apiEndpoint()) {
+      try {
+        var bResp = await fetch('./base.json', { cache: 'no-store' });
+        if (bResp.ok) {
+          var bJson = await bResp.json();
+          if (bJson && (bJson.url || bJson.id)) {
+            var inf = extractDeploymentUrl(bJson.url || bJson.id);
+            if (inf.url) {
+              S.baseId = inf.id; S.baseUrl = inf.url;
+              saveCfg({ baseId: inf.id, baseUrl: inf.url });
+            }
+          }
+        }
+      } catch (e) { /* локальный запуск без base.json */ }
+    }
+
+    if (S.token) {
+      var r = await apiCall('boot', {});
+      if (!r || !r.ok) {
+        S.token = ''; saveCfg({ token: '' });
+      }
+    }
+    var curRoute = parseRoute();
+    if (S.state && curRoute.view === 'task' && curRoute.id) loadTaskDetail(curRoute.id);
+    render();
+
+    if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+      try {
+        var reg = await navigator.serviceWorker.register('./sw.js');
+        setInterval(function () { reg.update().catch(function () {}); }, 30 * 60 * 1000);
+      } catch (e) {}
+    }
+  }
+
+  initApp();
+})();
+</script>
+</body>
+</html>

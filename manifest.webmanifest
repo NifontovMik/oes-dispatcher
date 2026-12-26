@@ -1,0 +1,16 @@
+{
+  "name": "ОЭС Диспетчер — управление задачами и этапами",
+  "short_name": "Диспетчер",
+  "description": "Диспетчер задач, этапов и рабочий ИИ-помощник филиала АО «Институт «Оргэнергострой» в НРБ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f2f5f9",
+  "theme_color": "#11386b",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
