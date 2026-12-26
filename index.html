@@ -132,6 +132,9 @@ nav#bottomNav button {
 }
 nav#bottomNav button.on { color: var(--primary); font-weight: 700; border-top-color: var(--primary); }
 
+@media (max-width: 779px) {
+  #btnPeopleTop { display: none !important; }
+}
 @media (min-width: 780px) {
   nav#bottomNav { display: none; }
   aside#sideNav {
@@ -282,7 +285,7 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
 
 <script>
 (function () {
-  var APP_VERSION = '2.1.2';
+  var APP_VERSION = '2.1.3';
   var STORE_KEY = 'oes_disp_v2_cfg';
   var STATE_CACHE_KEY = 'oes_disp_v2_state_snap';
 
@@ -2245,12 +2248,69 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
   }
 
   // ====================== Вкладка «Люди» (Администратор) ======================
+  var TEST_SQUAD_SPECS = [
+    { fio: 'Claude', post: 'Ведущий инженер ПТО', dept: 'ПТО', login: 'claude', about: 'Тестовый сотрудник ПТО: СЗ на материалы, справки КС, сверка РД' },
+    { fio: 'Fable', post: 'Инженер входного контроля', dept: 'ОВК', login: 'fable', about: 'Тестовый сотрудник ОВК: осмотр партий, протоколы и сканы F-K1' },
+    { fio: 'OpenAI Astra', post: 'Инженер комплектации ИД', dept: 'ОИД', login: 'astra', about: 'Тестовый сотрудник ОИД: сборка томов ИД, реестры, формы F-1…F-8' },
+    { fio: 'Gemini Carbon', post: 'Производитель работ ЭМО', dept: 'ЭМО', login: 'carbon', about: 'Тестовый сотрудник ЭМО: монтаж, кабельные журналы, акты на площадке' }
+  ];
+
   function viewPeople() {
     var st = S.state;
+    var staffList = st.staff || [];
+    var missingSquad = [];
+    var activeSquad = [];
+    TEST_SQUAD_SPECS.forEach(function (sp) {
+      var existing = staffList.find(function (x) {
+        return (x.fio || '').trim().toLowerCase() === sp.fio.toLowerCase() || (x.login || '').trim().toLowerCase() === sp.login;
+      });
+      if (!existing || !existing.active) missingSquad.push({ spec: sp, existing: existing });
+      if (existing && existing.active) activeSquad.push(existing);
+    });
+
     var out = [
       el('div', { 'class': 'rowBetween' }, [
         el('h1', { text: 'Сотрудники и тестовый контур' }),
         el('button', { type: 'button', 'class': 'btn primary small', text: '+ Добавить человека', onclick: function () { navTo('#/person/'); } })
+      ]),
+      el('div', { 'class': 'card warn' }, [
+        el('div', { style: 'font-weight:700', text: '🧪 Быстрый тестовый штат (Claude · Fable · OpenAI Astra · Gemini Carbon)' }),
+        el('div', { 'class': 'sub', text: 'Добавляет 4 виртуальных сотрудников по отделам (ПТО, ОВК, ОИД, ЭМО) с паролем test1234. Чтобы увидеть, как Telegram-бот присылает им задачи, нажмите на любом из них «📲 На мой TG (тест)» и нажмите Start в открывшемся боте — тогда их карточки будут прилетать прямо в ваш Telegram!' }),
+        el('div', { 'class': missingSquad.length && activeSquad.length ? 'grid2' : '' }, [
+          missingSquad.length ? el('button', {
+            type: 'button', 'class': 'btn primary small full',
+            text: '🧪 Добавить тестовую четвёрку (' + missingSquad.length + ')',
+            onclick: async function () {
+              for (var i = 0; i < missingSquad.length; i++) {
+                var item = missingSquad[i];
+                if (item.existing) {
+                  await apiCall('setActive', { id: item.existing.id, on: true });
+                } else {
+                  var sp = item.spec;
+                  var res = await apiCall('savePerson', {
+                    data: {
+                      fio: sp.fio, post: sp.post, dept: sp.dept, login: sp.login,
+                      pwHash: hashPassword(sp.login, 'test1234'),
+                      boss: st.me.id, lang: 'ru', role: 'сотрудник',
+                      about: sp.about, isTest: true
+                    }
+                  });
+                  if (!res || !res.ok) { showBanner((res && res.error) || ('Не удалось добавить ' + sp.fio), 'bad'); render(); return; }
+                }
+              }
+              S.lastInviteIssued = null;
+              showBanner('Тестовая команда (Claude, Fable, OpenAI Astra, Gemini Carbon) добавлена! Пароль у каждого: test1234.', 'ok');
+              render();
+            }
+          }) : null,
+          activeSquad.length ? confirmBtn('danger small full', '🧹 Отключить тестовую четвёрку', 'Отключить всех 4?', async function () {
+            for (var j = 0; j < activeSquad.length; j++) {
+              await apiCall('setActive', { id: activeSquad[j].id, on: false });
+            }
+            showBanner('Тестовые профили (Claude, Fable, OpenAI Astra, Gemini Carbon) отключены.', 'info');
+            render();
+          }) : null
+        ])
       ])
     ];
 
@@ -2315,7 +2375,22 @@ table.cleanTbl th { color: var(--muted); font-weight: 700; font-size: 12px; }
         ]),
         el('div', { 'class': 'rowBetween' }, [
           el('div', { 'class': 'sub', text: (p.post || '—') + (p.dept ? ' · ' + p.dept : '') + (p.bossName ? ' · рук.: ' + p.bossName : '') + ' · язык: ' + (p.lang || 'ru').toUpperCase() }),
-          el('div', { style: 'display:flex;gap:6px' }, [
+          el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' }, [
+            p.id !== st.me.id && p.isTest ? el('button', {
+              type: 'button', 'class': 'btn small', style: 'border-color:var(--primary);color:var(--primary)',
+              text: '📲 На мой TG (тест)',
+              onclick: async function () {
+                var r = await apiCall('issueInvite', { id: p.id });
+                if (!r || !r.ok) { showBanner((r && r.error) || 'Ошибка.', 'bad'); render(); return; }
+                if (r.botLink) {
+                  location.href = r.botLink;
+                } else {
+                  S.lastInviteIssued = r;
+                  showBanner('Сначала задайте TG_BOT_TOKEN в свойствах скрипта Google.', 'warn');
+                  render();
+                }
+              }
+            }) : null,
             p.id !== st.me.id ? el('button', {
               type: 'button', 'class': 'btn tg small', text: '📨 Скинуть доступ в TG',
               onclick: async function () {
